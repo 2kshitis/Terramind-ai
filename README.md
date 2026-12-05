@@ -90,3 +90,6 @@ the deterministic summary remains available. No paid API is needed.
 Verification: run API unittest suite and web build, then verify Compose with
 healthz/readyz, open private port 3000, load the raster and toggle 3D terrain.
 Do not publish accuracy claims until independent reference data is available.
+
+## Core-only recovery build
+The default API image installs core dependencies only. Random Forest training is optional and returns HTTP 503 until enabled; all other analysis and map features remain available. CI still installs the complete requirements and tests ML. To enable ML after PyPI connectivity returns: `INSTALL_ML=1 docker compose build api` then `docker compose up -d --no-deps api`. Do not remove the database volume.
