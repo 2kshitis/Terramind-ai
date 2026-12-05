@@ -15,7 +15,11 @@ services:
       retries: 20
   api:
     build: ./services/api
+    volumes:
+      - ./data:/data:ro
     environment:
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
       DATABASE_URL: postgresql://terramind:${POSTGRES_PASSWORD}@db:5432/terramind
     depends_on:
       db:
