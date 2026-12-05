@@ -1,0 +1,6 @@
+# Optional diagnostic for Docker-in-Docker network failures. No TLS bypass.
+services:
+  api:
+    build:
+      context: ./services/api
+      network: host
