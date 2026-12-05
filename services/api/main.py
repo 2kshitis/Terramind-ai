@@ -7,6 +7,8 @@ from fastapi import FastAPI, HTTPException, Query
 app = FastAPI(title="TerraMind API", version="0.1.0")
 from analytics import router
 app.include_router(router)
+from advanced import router as advanced_router
+app.include_router(advanced_router)
 BBOX = [73.7, 18.4, 74.0, 18.7]
 
 def connect():
