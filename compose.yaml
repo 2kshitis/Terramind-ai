@@ -14,7 +14,10 @@ services:
       timeout: 3s
       retries: 20
   api:
-    build: ./services/api
+    build:
+      context: ./services/api
+      args:
+        INSTALL_ML: ${INSTALL_ML:-0}
     volumes:
       - ./data:/data:ro
     environment:
