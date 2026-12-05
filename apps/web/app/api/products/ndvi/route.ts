@@ -1,0 +1,1 @@
+export async function GET(){try{const r=await fetch((process.env.API_URL??"http://localhost:8000")+"/v1/products/ndvi.png",{cache:"no-store",signal:AbortSignal.timeout(10000)});return new Response(await r.arrayBuffer(),{status:r.status,headers:{"content-type":r.headers.get("content-type")??"application/octet-stream"}});}catch{return new Response("Unavailable",{status:503});}}
