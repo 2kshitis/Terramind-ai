@@ -1,3 +1,5 @@
+from datetime import date
+import httpx
 import os
 import json
 from fastapi import FastAPI, HTTPException, Query
@@ -43,3 +45,22 @@ def inspect(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=18
 @app.get("/v1/layers")
 def layers():
     return {"layers": [], "status": "Satellite and ML layers not yet ingested"}
+
+
+@app.get("/v1/scenes")
+def scenes(start: date, end: date, limit: int = Query(default=10, ge=1, le=30)):
+    if end < start or (end-start).days > 366:
+        raise HTTPException(422, "Choose an ordered date range of at most 366 days")
+    try:
+        response = httpx.get("https://stac.dataspace.copernicus.eu/v1/search", params={
+            "collections": "sentinel-2-l2a", "bbox": ",".join(map(str,BBOX)),
+            "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z", "limit": limit
+        }, timeout=15)
+        response.raise_for_status()
+        items = response.json()["features"]
+        return {"source":"Copernicus Data Space STAC", "collection":"sentinel-2-l2a",
+                "scenes":[{"id": item["id"], "datetime":item["properties"].get("datetime"),
+                           "cloud_cover":item["properties"].get("eo:cloud_cover")}
+                          for item in items[:limit]]}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        raise HTTPException(502, "Satellite catalogue temporarily unavailable")
