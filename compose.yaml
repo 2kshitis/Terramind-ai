@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: terramind
+      POSTGRES_USER: terramind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U terramind"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: ./services/api
+    environment:
+      DATABASE_URL: postgresql://terramind:${POSTGRES_PASSWORD}@db:5432/terramind
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ["127.0.0.1:8000:8000"]
+  web:
+    build: ./apps/web
+    environment:
+      API_URL: http://api:8000
+    depends_on: [api]
+    ports: ["127.0.0.1:3000:3000"]
+volumes:
+  dbdata:

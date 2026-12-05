@@ -1,0 +1,9 @@
+{
+  "name": "TerraMind AI",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "features": {"ghcr.io/devcontainers/features/docker-in-docker:2": {}},
+  "forwardPorts": [3000, 8000],
+  "portsAttributes": {"3000": {"label": "TerraMind dashboard"}, "8000": {"label": "FastAPI"}},
+  "postCreateCommand": "cp -n .env.example .env || true",
+  "customizations": {"vscode": {"extensions": ["ms-python.python", "ms-azuretools.vscode-docker"]}}
+}
