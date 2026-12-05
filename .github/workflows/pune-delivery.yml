@@ -1,0 +1,39 @@
+name: Pune offline delivery
+on:
+  push:
+    paths:
+      - '.github/workflows/pune-delivery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r scripts/requirements-ingest.txt
+      - run: python scripts/ingest_pune.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pune-satellite-data
+          path: data/
+          retention-days: 7
+          if-no-files-found: error
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg INSTALL_ML=1 -t terramind-ai-api:latest services/api
+      - run: docker run --rm terramind-ai-api:latest python -m unittest discover -s tests -v
+      - run: docker build -t terramind-ai-web:latest apps/web
+      - run: docker save terramind-ai-api:latest terramind-ai-web:latest | gzip > terramind-images.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: terramind-images
+          path: terramind-images.tar.gz
+          retention-days: 7
