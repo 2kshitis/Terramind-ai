@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import Scenes from "./scenes";
 import maplibregl from "maplibre-gl";
 export default function Home(){
  const el=useRef<HTMLDivElement>(null), map=useRef<maplibregl.Map|null>(null);
@@ -24,5 +25,5 @@ export default function Home(){
  },[]);
  useEffect(()=>{map.current?.easeTo({pitch:tilt?55:0,bearing:tilt?-20:0});},[tilt]);
  useEffect(()=>{for(const id of ["pilot","outline"]){if(map.current?.getLayer(id))map.current.setLayoutProperty(id,"visibility",show?"visible":"none");}},[show,status]);
- return <main><header><strong>◈ TerraMind AI</strong><span>EARTH OBSERVATION / PUNE</span></header><section className="workspace"><aside><p className="eyebrow">MISSION CONTROL</p><h1>Pune Explorer</h1><p>Spatial intelligence research pilot</p><div className="status">{status}</div><h2>Layers</h2><label><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/> Pilot bounding box</label><p className="note">Approximate study area, not an official municipal boundary.</p><button onClick={()=>setTilt(!tilt)}>{tilt?"Return to 2D":"Tilt map"}</button><button onClick={()=>map.current?.flyTo({center:[73.8567,18.5204],zoom:11})}>Reset Pune view</button><h2>Point inspector</h2><p aria-live="polite">{point}</p><h2>Data readiness</h2><p className="note">Satellite observations and ML predictions are not yet available.</p></aside><div className="mapwrap"><div ref={el} className="map" aria-label="Interactive map of Pune"/><div className="maptag">PUNE · RESEARCH DEMO</div></div></section></main>
+ return <main><header><strong>◈ TerraMind AI</strong><span>EARTH OBSERVATION / PUNE</span></header><section className="workspace"><aside><p className="eyebrow">MISSION CONTROL</p><h1>Pune Explorer</h1><p>Spatial intelligence research pilot</p><div className="status">{status}</div><h2>Layers</h2><label><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/> Pilot bounding box</label><p className="note">Approximate study area, not an official municipal boundary.</p><button onClick={()=>setTilt(!tilt)}>{tilt?"Return to 2D":"Tilt map"}</button><button onClick={()=>map.current?.flyTo({center:[73.8567,18.5204],zoom:11})}>Reset Pune view</button><h2>Point inspector</h2><p aria-live="polite">{point}</p><Scenes/><h2>Data readiness</h2><p className="note">Satellite observations and ML predictions are not yet available.</p></aside><div className="mapwrap"><div ref={el} className="map" aria-label="Interactive map of Pune"/><div className="maptag">PUNE · RESEARCH DEMO</div></div></section></main>
 }
