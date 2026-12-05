@@ -5,6 +5,8 @@ import json
 from fastapi import FastAPI, HTTPException, Query
 
 app = FastAPI(title="TerraMind API", version="0.1.0")
+from analytics import router
+app.include_router(router)
 BBOX = [73.7, 18.4, 74.0, 18.7]
 
 def connect():
@@ -64,3 +66,4 @@ def scenes(start: date, end: date, limit: int = Query(default=10, ge=1, le=30)):
                           for item in items[:limit]]}
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         raise HTTPException(502, "Satellite catalogue temporarily unavailable")
+
