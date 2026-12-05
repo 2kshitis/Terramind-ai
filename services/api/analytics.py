@@ -63,6 +63,10 @@ def analyze(req):
             "prediction":None})
     metrics=None
     if req.train:
+        try:
+            import sklearn
+        except ImportError:
+            raise HTTPException(503, "ML dependencies are unavailable. Build with INSTALL_ML=1 when package network access is restored.")
         from sklearn.ensemble import RandomForestClassifier
         from sklearn.model_selection import GroupShuffleSplit
         from sklearn.metrics import f1_score, confusion_matrix
