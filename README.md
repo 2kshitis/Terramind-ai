@@ -50,3 +50,43 @@ no independent Pune evaluation, artifact registry, or production accuracy claim.
 3D uses public Mapzen/AWS Terrarium elevation tiles; internet required.
 See the [AWS terrain registry](https://registry.opendata.aws/terrain-tiles/) and
 [USGS scaling guide](https://www.usgs.gov/faqs/how-do-i-use-scale-factor-landsat-level-2-science-products).
+
+## Automated satellite ingestion and local assistant
+
+If the Docker build encounters SSL EOF, test HTTPS on the Codespace host with
+`curl -I --max-time 20 https://pypi.org/simple/fastapi/`. Try the optional
+`docker compose -f compose.yaml -f compose.network.yaml build api` only when host
+HTTPS works. Host networking is a diagnostic alternative, not a guaranteed fix.
+TLS verification stays enabled.
+
+Once network access works, run from the repository root:
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r scripts/requirements-ingest.txt
+python scripts/ingest_pune.py
+docker compose up --build -d
+curl --fail http://localhost:8000/readyz
+curl --fail http://localhost:8000/v1/products
+```
+The ingestion script queries public Earth Search STAC and reads bounded COG windows,
+applies Sentinel-2 scene classification masks, and writes a 512×512 PNG overlay,
+sample CSV and provenance manifest under ignored data/. No service subscription
+is required but external network access is necessary. Open "Load ingested raster"
+on the map; this is a continuous bounded image overlay, not a scalable tile pyramid.
+Upload data/samples.csv for NDVI calculations; labels are not included. For labeled
+training use the separate Earth Engine export recipe. For independent evaluation,
+label separate points in matching coordinates without using training labels or
+tuning on them; run `python scripts/evaluate_independent.py report.json reference.csv`
+in an environment with scikit-learn. Reference CSV columns: lat,lon,label.
+
+Optional local LLM: run Ollama on a machine you control, pull qwen2.5:1.5b if
+resources allow, and set OLLAMA_URL to a container-reachable trusted endpoint and
+OLLAMA_MODEL to the installed model in .env. Do not expose Ollama publicly.
+The assistant uses the current analysis summary and labels user evidence as
+unverified; generated text is not independently validated. Without configuration
+the deterministic summary remains available. No paid API is needed.
+
+Verification: run API unittest suite and web build, then verify Compose with
+healthz/readyz, open private port 3000, load the raster and toggle 3D terrain.
+Do not publish accuracy claims until independent reference data is available.
