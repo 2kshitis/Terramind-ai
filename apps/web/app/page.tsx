@@ -152,7 +152,7 @@ export default function Home() {
             [73.7, 18.4],
             [74, 18.7],
           ],
-          { padding: 24, duration: 0 },
+          { padding: 24, duration: 0, pitch: 0, bearing: 0 },
         );
     });
     observer.observe(el.current);
@@ -215,7 +215,7 @@ export default function Home() {
           [73.7, 18.4],
           [74, 18.7],
         ],
-        { padding: 24, duration: 0 },
+        { padding: 24, duration: 0, pitch: 0, bearing: 0 },
       );
       setReady(true);
     });

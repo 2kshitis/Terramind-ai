@@ -34,7 +34,7 @@ The builder reads fixed source windows, trains outside HTTP requests, generates 
 
 ## Explore the pilot
 
-- Switch dates, change opacity, enable terrain, pan and zoom. Elevation uses cached Mapzen Terrarium tiles at zoom 8–10 with 1.5× vertical exaggeration. Recenter restores the pilot extent.
+- Switch dates, change opacity, enable terrain, pan and zoom. Elevation uses cached Mapzen Terrarium tiles at zoom 8–10 with 1.5× vertical exaggeration. For display only, elevations more than 250 m from the local 5 × 5 median are replaced with that median to suppress isolated spikes. Terrain is approximate. Recenter restores the pilot extent.
 - Select true colour, NDVI, surface heat, predicted cover, maximum class probability or NDVI change. Dark gaps indicate masked cells. Click to inspect pixel values and 16 × 16 block means with separate optical and thermal sample counts.
 - NDVI change uses February 3 minus January 24 on common clear cells only. These are two historical scenes, not seasonal composites or evidence of long-term land conversion. The first Landsat observation predates its optical scene by six days.
 - Download the report with sources, timestamps, asset hashes, confusion matrices, paired change and the selected point. Sources & downloads provides training CSV and a five-band EPSG:4326 GeoTIFF. Bands are NDVI, NDBI, class ID, maximum probability and surface temperature in °C. NaN means missing. IDs 0–3 correspond to vegetation, built, water and other.

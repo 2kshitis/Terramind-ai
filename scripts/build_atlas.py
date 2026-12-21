@@ -237,6 +237,20 @@ def observe(folder, pair, cache, y, reference):
     ), cells
 
 
+def screen_elevation(path):
+    """Suppress isolated spikes in this Pune visualization, never in analysis data."""
+    from scipy.ndimage import median_filter
+
+    rgb = np.array(Image.open(path).convert("RGB"), dtype=np.int32)
+    height = rgb[:, :, 0] * 65536 + rgb[:, :, 1] * 256 + rgb[:, :, 2]
+    local = median_filter(height, size=5, mode="nearest")
+    filtered = np.where(abs(height - local) > 250 * 256, local, height)
+    channels = np.stack(
+        [filtered >> 16, (filtered >> 8) & 255, filtered & 255], axis=-1
+    )
+    Image.fromarray(channels.astype("uint8")).save(path, format="PNG")
+
+
 def terrain(output):
     """Cache only Terrarium tiles intersecting the pilot at zoom levels 8–10."""
     folder = output / "terrain"
@@ -259,6 +273,7 @@ def terrain(output):
                     if tile.size != (256, 256) or tile.format != "PNG":
                         raise ValueError("Invalid elevation tile")
                     tile.verify()
+                screen_elevation(temp)
                 temp.replace(path)
 
 
