@@ -86,9 +86,9 @@ def analyze(req):
         metrics={"macro_f1":float(f1_score([y[i] for i in test],predictions,labels=labels,average="macro",zero_division=0)),
                  "classes":labels,"confusion_matrix":confusion_matrix([y[i] for i in test],predictions,labels=labels).tolist(),
                  "train_count":len(train),"test_count":len(test),"method":"Random Forest; held-out 0.02-degree spatial blocks; not independently validated"}
-        for r in records:
-            if r["features"] is not None:
-                r["prediction"]=str(model.predict([r["features"]])[0])
+        ready = [r for r in records if r["features"] is not None]
+        for row, prediction in zip(ready, model.predict([r["features"] for r in ready])):
+            row["prediction"] = str(prediction)
     for r in records:
         del r["features"]
     summary={}
