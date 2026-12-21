@@ -1,95 +1,68 @@
-# TerraMind AI — Pune pilot
+# TerraMind AI | Pune satellite atlas
 
-Phase 1 foundation: interactive MapLibre map, Next.js frontend, FastAPI API, spatial PostGIS queries and local Docker Compose. No ML or satellite observations yet. The pilot bounds are approximate, not municipal boundaries. MapLibre demo basemap is for development only; use an approved provider before production.
+Explore two dry-season Sentinel-2 observations of the Pune area, inspect local vegetation and Landsat surface heat, and compare a land-cover classifier with two reference maps. This historical research demo uses a rectangular pilot (73.70–74.00 E, 18.40–18.70 N). The rectangle is approximate. Do not use it as a municipal boundary or for emergency decisions.
 
-## Run locally
-Install Docker Desktop with Compose. Copy .env.example to .env (PowerShell: Copy-Item .env.example .env), then run:
-    
-    docker compose up --build
+## Start locally
 
-Visit http://localhost:3000 and API docs at http://localhost:8000/docs. The map requires internet access to load demo tiles. Clicking the map queries the spatial database. Tilt is a camera angle, not actual terrain. Database initialization occurs on a new volume.
+Use Docker Desktop with Compose, Git and a WebGL-capable browser. Keep the forwarded ports private. The project has no paid API dependency.
 
-## Tests
-From services/api, install requirements.txt, then run python -m unittest discover -s tests -v. Tests mock the database; real PostGIS verification requires Compose. Frontend: npm install, npm run build in apps/web. CI runs API tests and the frontend build on pushes.
+1. Open the repository root. If you already have a database, keep its existing .env and volume. For a new installation, copy .env.example to .env and choose a local URL-safe POSTGRES_PASSWORD before the initial startup.
+2. Extract the supplied Pune-Atlas-2021.zip in the repository root. Confirm that data/atlas.json, data/terrain and data/<version> are directly inside the repository. Alternatively run the rebuild instructions below.
+3. Run the following commands in PowerShell. The first command does nothing if you already have an environment file. The Python integrity check is optional when using the prebuilt bundle.
 
-## API
-- GET /healthz
-- GET /readyz — checks PostGIS
-- GET /v1/areas — returns spatial geometry
-- GET /v1/inspect?lat=18.52&lon=73.85 — parameterized point query
-- GET /v1/layers — empty until real data ingested
-
-- GET /v1/scenes?start=2025-01-01&end=2025-01-31 — real Copernicus Sentinel-2 catalogue metadata (internet required; no raster download)
-
-## Next milestone
-Ingest a genuine Sentinel-2 scene, record provenance and cloud masks, compute NDVI, add raster tiles, train and spatially evaluate a land-cover baseline. See the [Notion blueprint](https://app.notion.com/p/42d4b37a0a8c814b83bed448cadacd7a).
-
-## GitHub Codespaces
-Create a Codespace using the repository's Code → Codespaces menu only if your account has available included usage. Keep forwarded ports private. In the terminal run `docker compose up --build`; open forwarded port 3000. Stop the Codespace when finished. No paid resources are required for local Docker development.
-
-
-## Analysis lab (research prototype)
-The app now accepts a QA-screened CSV (max 2,000 rows / 500 KB) with required
-`lat,lon,valid` columns and optional `red,nir,swir,lst_dn,vv_before_db,vv_after_db,label`.
-Coordinates must be inside the Pune pilot. Valid is 1 for approved samples, 0 for masked
-samples. Reflectance is scaled 0–1, not raw DN; thermal DN is Landsat Collection 2
-ST_B10, SAR is comparable VV dB, labels are vegetation/built/water/other.
-Enter actual dataset/scene identifiers and acquisition or composite-start date.
-The included `scripts/earth_engine_export.js` exports Sentinel-2/WorldCover samples
-using an eligible Earth Engine research account; it has not been executed here.
-No data is fabricated or downloaded automatically. For temperature, supply QA-masked
-Landsat ST_B10 (USGS scale 0.00341802 +149 K); for SAR, supply co-registered
-before/after VV observations from comparable acquisitions. The heuristic flags
-a drop of at least 3 dB and after-event VV <= -17 dB; not validated flood extent.
-It does not remove permanent water, radar shadows or other confounders.
-The UI maps sample points (not continuous raster tiles), computes NDVI and LST,
-optionally trains a small CPU Random Forest with spatial-block holdout, displays
-metrics and exports JSON with source and results. The assistant is a deterministic
-evidence summary, not a generative LLM. Models are in-memory research runs;
-no independent Pune evaluation, artifact registry, or production accuracy claim.
-3D uses public Mapzen/AWS Terrarium elevation tiles; internet required.
-See the [AWS terrain registry](https://registry.opendata.aws/terrain-tiles/) and
-[USGS scaling guide](https://www.usgs.gov/faqs/how-do-i-use-scale-factor-landsat-level-2-science-products).
-
-## Automated satellite ingestion and local assistant
-
-If the Docker build encounters SSL EOF, test HTTPS on the Codespace host with
-`curl -I --max-time 20 https://pypi.org/simple/fastapi/`. Try the optional
-`docker compose -f compose.yaml -f compose.network.yaml build api` only when host
-HTTPS works. Host networking is a diagnostic alternative, not a guaranteed fix.
-TLS verification stays enabled.
-
-Once network access works, run from the repository root:
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r scripts/requirements-ingest.txt
-python scripts/ingest_pune.py
+~~~powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+python scripts/check_atlas.py
 docker compose up --build -d
-curl --fail http://localhost:8000/readyz
-curl --fail http://localhost:8000/v1/products
-```
-The ingestion script queries public Earth Search STAC and reads bounded COG windows,
-applies Sentinel-2 scene classification masks, and writes a 512×512 PNG overlay,
-sample CSV and provenance manifest under ignored data/. No service subscription
-is required but external network access is necessary. Open "Load ingested raster"
-on the map; this is a continuous bounded image overlay, not a scalable tile pyramid.
-Upload data/samples.csv for NDVI calculations; labels are not included. For labeled
-training use the separate Earth Engine export recipe. For independent evaluation,
-label separate points in matching coordinates without using training labels or
-tuning on them; run `python scripts/evaluate_independent.py report.json reference.csv`
-in an environment with scikit-learn. Reference CSV columns: lat,lon,label.
+docker compose ps
+~~~
 
-Optional local LLM: run Ollama on a machine you control, pull qwen2.5:1.5b if
-resources allow, and set OLLAMA_URL to a container-reachable trusted endpoint and
-OLLAMA_MODEL to the installed model in .env. Do not expose Ollama publicly.
-The assistant uses the current analysis summary and labels user evidence as
-unverified; generated text is not independently validated. Without configuration
-the deterministic summary remains available. No paid API is needed.
+Open [Pune explorer](http://localhost:3000), [API documentation](http://localhost:8000/docs) or [readiness](http://localhost:8000/readyz). In Codespaces open forwarded port 3000. The API reads the mounted data directory on demand. Refresh the page after replacing the data. A missing atlas leaves CSV analysis and catalogue search available. To stop without deleting database data, use `docker compose down`.
 
-Verification: run API unittest suite and web build, then verify Compose with
-healthz/readyz, open private port 3000, load the raster and toggle 3D terrain.
-Do not publish accuracy claims until independent reference data is available.
+### Rebuild from public source data
 
-## Core-only recovery build
-The default API image installs core dependencies only. Random Forest training is optional and returns HTTP 503 until enabled; all other analysis and map features remain available. CI still installs the complete requirements and tests ML. To enable ML after PyPI connectivity returns: `INSTALL_ML=1 docker compose build api` then `docker compose up -d --no-deps api`. Do not remove the database volume.
+Use Python 3.12 in a fresh virtual environment. On Windows use .venv/Scripts/python.exe in place of .venv/bin/python. The first build needs access to public AWS and Microsoft Planetary Computer assets, including byte-range requests. On restrictive networks use the verified bundle. No source imagery, SAS tokens, fitted pickles or credentials belong in Git.
+
+~~~sh
+python -m venv .venv
+.venv/bin/python -m pip install -r scripts/requirements-ingest.txt
+.venv/bin/python scripts/build_atlas.py
+.venv/bin/python scripts/check_atlas.py
+~~~
+
+The builder reads fixed source windows, trains outside HTTP requests, generates a versioned directory and switches the manifest only after both observations pass coverage checks. It keeps previous versions. Use one writer. An optional --cache directory accepts source GeoTIFFs named by the keys printed by the builder plus .tif. Prepopulate data/terrain for disconnected rebuilds. The older scripts/ingest_pune.py produces a single NDVI overlay for the legacy products API only.
+
+## Explore the pilot
+
+- Switch dates, change opacity, enable terrain, pan and zoom. Elevation uses cached Mapzen Terrarium tiles at zoom 8–10 with 1.5× vertical exaggeration. For display only, elevations more than 250 m from the local 5 × 5 median are replaced with that median to suppress isolated spikes. Terrain is approximate. Recenter restores the pilot extent.
+- Select true colour, NDVI, surface heat, predicted cover, maximum class probability or NDVI change. Dark gaps indicate masked cells. Click to inspect pixel values and 16 × 16 block means with separate optical and thermal sample counts.
+- NDVI change uses February 3 minus January 24 on common clear cells only. These are two historical scenes, not seasonal composites or evidence of long-term land conversion. The first Landsat observation predates its optical scene by six days.
+- Download the report with sources, timestamps, asset hashes, confusion matrices, paired change and the selected point. Sources & downloads provides training CSV and a five-band EPSG:4326 GeoTIFF. Bands are NDVI, NDBI, class ID, maximum probability and surface temperature in °C. NaN means missing. IDs 0–3 correspond to vegetation, built, water and other.
+- The CSV lab accepts up to 2,000 rows / 500 KB with lat,lon,valid and optional red,nir,swir,lst_dn,vv_before_db,vv_after_db,label. Use valid=1 for QA-approved samples, reflectance in [0,1], and comparable VV dB pairs. The optional SAR threshold is exploratory and cannot establish flooding. CSV training uses a separate spatial split and smaller feature set. Its scores will differ from the atlas.
+- The live scene catalogue only queries metadata. Selecting dates there does not rebuild the historical atlas.
+
+## Data and evaluation
+
+| Sentinel-2 | Landsat 8 | Optical coverage | Held-out cells | WorldCover macro F1 | Esri macro F1 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2021-01-24 | 2021-01-18 | 73.8% | 42,811 | 0.660 | 0.581 |
+| 2021-02-03 | 2021-02-03 | 76.0% | 46,557 | 0.672 | 0.548 |
+
+These results come from atlas d05e871eab14452c. Each Random Forest uses 80 trees, seed 42 and 40,000 training cells sampled from columns 0–375. Columns 376–383 are excluded. Columns 384–511 form the eastern holdout. Features are visible, NIR and SWIR reflectance, NDVI and NDBI. Labels are collapsed to four broad groups, including cropland in vegetation. The Esri comparison map is excluded from training. Both maps share satellite inputs, so scores measure map agreement. No independent field labels were available. The bare/other class is unreliable, with February IoU 0.113 against WorldCover and zero against Esri. Confidence is uncalibrated. For separately collected labels matched to a CSV lab report, run `python scripts/evaluate_independent.py report.json reference.csv` with lat,lon,label.
+
+The 512 × 512 grid uses nearest-neighbour resampling for categorical masks and bilinear resampling for continuous bands. The masks are applied on the output grid, so mixed or cloud-edge pixels can remain. Grids are geographic, not equal-area. Heat is land surface temperature, not air temperature.
+
+### Sources and attribution
+
+- Contains modified Copernicus Sentinel data (2021), [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) tile 43QCA. Retain SCL 4, 5, 6, use 0.0001 scaling for the selected original scenes.
+- USGS Landsat 8 Collection 2 Level 2, path 147 row 047. Reject [QA_PIXEL bits 0–5](https://www.usgs.gov/landsat-missions/landsat-collection-2-quality-assessment-bands) and zero fill. Convert ST_B10 using [DN × 0.00341802 + 149 K](https://www.usgs.gov/faqs/why-are-fill-values-and-scaling-factors-landsat-collection-2-level-2-products-different-those) and subtract 273.15.
+- Adapted from [ESA WorldCover 2021 v200](https://esa-worldcover.org/en/data-access) and [Esri, Impact Observatory and Microsoft annual land cover](https://planetarycomputer.microsoft.com/dataset/io-lulc-annual-v02), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Derived classes and statistical comparisons are TerraMind outputs.
+- [Mapzen terrain tiles via AWS Open Data](https://registry.opendata.aws/terrain-tiles/). Preserve source credits on redistribution.
+
+## Architecture and checks
+
+Next.js proxies same-origin requests to FastAPI. PostGIS supplies the pilot polygon and point-in-polygon queries. Raster inspection reads bounded binary windows from the read-only data mount. GET /v1/atlas returns the manifest, /v1/atlas/point takes lat and lon, /v1/atlas/file takes version, index and name, and /v1/atlas/terrain takes z, x and y. Additional endpoints include /healthz, /readyz, /v1/areas, /v1/inspect, /v1/layers, /v1/products, /v1/scenes, POST /v1/analyze and POST /v1/assistant.
+
+Optional local AI uses Ollama. Run `ollama pull qwen2.5:0.5b` on the host. Set OLLAMA_MODEL=qwen2.5:0.5b and OLLAMA_URL=http://host.docker.internal:11434 in .env if that endpoint is reachable from Docker Desktop. Restart the API with `docker compose up -d api`. Keep Ollama private. Generated answers may be wrong. Check the dated observations.
+
+Compose enables CSV training by default. Set INSTALL_ML=0 for a smaller API image when package downloads are blocked. The precomputed atlas still works. For tests install services/api/requirements.txt and run `python -m unittest discover -s tests -v` from services/api. From apps/web run `npm install`, `npm run typecheck` and `npm run build`. The atlas builder runs separately from the API. This setup targets private local use and does not include authentication, public hosting or live flood forecasting.

@@ -1,38 +1,646 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
-import Scenes from "./scenes";
-import Analysis,{Mode,Result} from "./analysis";
+import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
-export default function Home(){
- const el=useRef<HTMLDivElement>(null), map=useRef<maplibregl.Map|null>(null);
- const [status,setStatus]=useState("Connecting to spatial database…"),[point,setPoint]=useState("Select a point on the map"),[tilt,setTilt]=useState(false),[show,setShow]=useState(true);
- const [raster,setRaster]=useState("No raster loaded");
- const [result,setResult]=useState<Result|null>(null),[mode,setMode]=useState<Mode>("ndvi"),[loaded,setLoaded]=useState(false);
- useEffect(()=>{
-  if(!el.current)return;
-  const m=new maplibregl.Map({container:el.current,style:"https://demotiles.maplibre.org/style.json",center:[73.8567,18.5204],zoom:11});
-  map.current=m;m.addControl(new maplibregl.NavigationControl(),"top-right");
-  let active=true;let request:AbortController|undefined;
-  m.on("load",async()=>{
-   m.addSource("terrain-dem",{type:"raster-dem",tiles:["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],tileSize:256,encoding:"terrarium",maxzoom:15,attribution:"Mapzen / AWS Open Data terrain"});
-   m.addSource("samples",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
-   m.addLayer({id:"samples",type:"circle",source:"samples",paint:{"circle-radius":6,"circle-color":"#14b8a6","circle-stroke-color":"#fff","circle-stroke-width":1}});setLoaded(true);
-   try{const r=await fetch("/api/areas");if(!r.ok)throw Error();const areas=await r.json();if(!active)return;
-    m.addSource("areas",{type:"geojson",data:{type:"FeatureCollection",features:areas.map((a:{id:string;name:string;geometry:GeoJSON.Polygon})=>({type:"Feature",properties:{id:a.id,name:a.name},geometry:a.geometry}))}});
-    m.addLayer({id:"pilot",type:"fill",source:"areas",paint:{"fill-color":"#14b8a6","fill-opacity":0.13}});
-    m.addLayer({id:"outline",type:"line",source:"areas",paint:{"line-color":"#14b8a6","line-width":2}});
-    setStatus("PostGIS connected");
-   }catch{if(active)setStatus("Spatial database unavailable");}
-  });
-  m.on("click",async e=>{request?.abort();request=new AbortController();const controller=request;const {lat,lng}=e.lngLat;setPoint("Inspecting…");
-   try{const r=await fetch("/api/inspect?"+new URLSearchParams({lat:String(lat),lon:String(lng)}),{signal:controller.signal});if(!r.ok)throw Error();const d=await r.json();if(active&&!controller.signal.aborted)setPoint(lat.toFixed(5)+", "+lng.toFixed(5)+" · "+(d.area_id?"Inside pilot area":"Outside pilot area")+" · No observations");}catch{if(active&&!controller.signal.aborted)setPoint("Inspection unavailable");}
-  });
-  return()=>{active=false;request?.abort();m.remove();map.current=null;};
- },[]);
- useEffect(()=>{if(loaded&&map.current){map.current.setTerrain(tilt?{source:"terrain-dem",exaggeration:1}:null);map.current.easeTo({pitch:tilt?55:0,bearing:tilt?-20:0});}},[tilt,loaded]);
- useEffect(()=>{const m=map.current;if(!loaded||!m||!result)return;const features=result.geojson.features.filter(f=>f.properties?.[mode]!=null);(m.getSource("samples") as maplibregl.GeoJSONSource).setData({type:"FeatureCollection",features});const palette:maplibregl.ExpressionSpecification=mode==="ndvi"?["interpolate",["linear"],["get","ndvi"],-1,"#d97706",0,"#eab308",1,"#16a34a"]:mode==="lst_c"?["interpolate",["linear"],["get","lst_c"],10,"#2563eb",30,"#facc15",50,"#dc2626"]:mode==="flood_candidate"?["case",["==",["get","flood_candidate"],true],"#2563eb","#64748b"]:["match",["get","prediction"],"vegetation","#16a34a","built","#ea580c","water","#2563eb","#a3a3a3"];m.setPaintProperty("samples","circle-color",palette);},[loaded,result,mode]);
- useEffect(()=>{for(const id of ["pilot","outline"]){if(map.current?.getLayer(id))map.current.setLayoutProperty(id,"visibility",show?"visible":"none");}},[show,status]);
- async function loadRaster(){const m=map.current;if(!m||!loaded)return;try{const r=await fetch("/api/products");const d=await r.json();if(!d.available)throw Error("No product ingested");const [w,s,e,n]=d.bbox;if(m.getLayer("ndvi-raster"))m.removeLayer("ndvi-raster");if(m.getSource("ndvi-image"))m.removeSource("ndvi-image");m.addSource("ndvi-image",{type:"image",url:"/api/products/ndvi",coordinates:[[w,n],[e,n],[e,s],[w,s]]});m.addLayer({id:"ndvi-raster",type:"raster",source:"ndvi-image",paint:{"raster-opacity":0.8}},"samples");setRaster(d.source+" · "+d.date+" · "+d.scene);}catch(e){setRaster(e instanceof Error?e.message:"Raster unavailable");}}
- return <main><header><strong>◈ TerraMind AI</strong><span>EARTH OBSERVATION / PUNE</span></header><section className="workspace"><aside><p className="eyebrow">MISSION CONTROL</p><h1>Pune Explorer</h1><p>Spatial intelligence research pilot</p><div className="status">{status}</div><h2>Layers</h2><label><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/> Pilot bounding box</label><p className="note">Approximate study area, not an official municipal boundary.</p><button onClick={()=>setTilt(!tilt)}>{tilt?"Return to 2D":"Enable 3D terrain"}</button><button onClick={()=>map.current?.flyTo({center:[73.8567,18.5204],zoom:11})}>Reset Pune view</button><h2>Point inspector</h2><p aria-live="polite">{point}</p><h2>Continuous NDVI raster</h2><button onClick={loadRaster}>Load ingested raster</button><p className="note">{raster}</p><Analysis onResult={r=>{setResult(r);setMode("ndvi");}} onMode={setMode}/><Scenes/></aside><div className="mapwrap"><div ref={el} className="map" aria-label="Interactive map of Pune"/><div className="maptag">PUNE · RESEARCH DEMO</div></div></section></main>
-}
+import Analysis, { Mode, Result } from "./analysis";
+import Scenes from "./scenes";
 
+const layers = {
+  ndvi: ["Vegetation", "−1", "1", "#22588f,#c28e5f,#f1d28b,#5daa6c,#054335"],
+  rgb: ["True colour", "Sentinel-2", "RGB", "transparent, transparent"],
+  heat: [
+    "Surface heat",
+    "15 °C",
+    "55 °C",
+    "#39409b,#4ab9cd,#f9de77,#e7613b,#751340",
+  ],
+  cover: [
+    "Land cover",
+    "Plants · Built",
+    "Water · Other",
+    "#45a573 25%,#e68f5a 25% 50%,#418fce 50% 75%,#cfc5a4 75%",
+  ],
+  confidence: ["Confidence", "25%", "100%", "#412e6a,#4aa2ab,#dcf593"],
+  change: ["NDVI change", "−0.30", "+0.30", "#b34226,#efe8d1,#0e7d68"],
+};
+type Layer = keyof typeof layers;
+type Score = {
+  macro_f1: number;
+  count: number;
+  classes: string[];
+  iou: number[];
+};
+type Observation = {
+  date: string;
+  scene: string;
+  landsat: string;
+  heat_date: string;
+  ndvi_mean: number;
+  heat_mean: number;
+  valid_fraction: number;
+  thermal_fraction: number;
+  metrics: { train: number; worldcover: Score; esri: Score };
+};
+type Atlas = {
+  bbox: number[];
+  version: string;
+  observations: Observation[];
+  change: { mean_ndvi_change: number; common_cells: number };
+  attribution: string;
+  method: string;
+};
+type Cell = {
+  ndvi: number | null;
+  ndbi: number | null;
+  cover: string | null;
+  confidence: number | null;
+  heat: number | null;
+  grid_ndvi: number | null;
+  grid_heat: number | null;
+  ndvi_count: number;
+  heat_count: number;
+};
+type Point = { lat: number; lon: number; observations: Cell[] };
+const coord: [number, number] = [73.85, 18.55];
+const fmt = (v: number | null, s = "", n = 2) =>
+  v == null ? "Masked" : v.toFixed(n) + s;
+const pct = (n: number) => Math.round(n * 100) + "%";
+function save(data: unknown) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+  );
+  a.download = "Pune-atlas.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+export default function Home() {
+  const el = useRef<HTMLDivElement>(null),
+    map = useRef<maplibregl.Map | null>(null);
+  const [atlas, setAtlas] = useState<Atlas>(),
+    [index, setIndex] = useState(1),
+    [layer, setLayer] = useState<Layer>("ndvi"),
+    [opacity, setOpacity] = useState(95);
+  const [tilt, setTilt] = useState(false),
+    [ready, setReady] = useState(false),
+    [db, setDb] = useState("Connecting"),
+    [notice, setNotice] = useState("Loading atlas…"),
+    [mapError, setMapError] = useState("");
+  const [point, setPoint] = useState<Point>(),
+    [message, setMessage] = useState("Select a map cell for local readings.");
+  const [result, setResult] = useState<Result | null>(null),
+    [mode, setMode] = useState<Mode>("ndvi"),
+    [samples, setSamples] = useState(false);
+  const [question, setQuestion] = useState(""),
+    [answer, setAnswer] = useState(""),
+    [asking, setAsking] = useState(false);
+  const obs = atlas?.observations[index],
+    cell = point?.observations[index],
+    legend = layers[layer];
+  const file = (name: string) =>
+    "/api/atlas?action=file&version=" +
+    atlas?.version +
+    "&index=" +
+    index +
+    "&name=" +
+    name;
+  useEffect(() => {
+    fetch("/api/atlas")
+      .then((r) => r.json())
+      .then((a) => {
+        if (a.available) {
+          setAtlas(a);
+          setNotice("");
+        } else setNotice(a.reason ?? "Connect the API to load the atlas.");
+      })
+      .catch(() => setNotice("Atlas service unreachable."));
+    fetch("/api/areas")
+      .then((r) => setDb(r.ok ? "PostGIS online" : "PostGIS offline"))
+      .catch(() => setDb("PostGIS offline"));
+    if (!el.current) return;
+    let m: maplibregl.Map;
+    try {
+      m = new maplibregl.Map({
+        container: el.current,
+        style: {
+          version: 8,
+          sources: {},
+          layers: [
+            {
+              id: "base",
+              type: "background",
+              paint: { "background-color": "#182d35" },
+            },
+          ],
+        },
+        center: coord,
+        zoom: 10.7,
+        maxZoom: 16,
+        attributionControl: false,
+      });
+    } catch {
+      setMapError(
+        "WebGL unavailable. Enable hardware acceleration for the interactive map.",
+      );
+      return;
+    }
+    map.current = m;
+    const observer = new ResizeObserver(() => {
+      m.resize();
+      if (!m.getTerrain())
+        m.fitBounds(
+          [
+            [73.7, 18.4],
+            [74, 18.7],
+          ],
+          { padding: 24, duration: 0, pitch: 0, bearing: 0 },
+        );
+    });
+    observer.observe(el.current);
+    m.addControl(new maplibregl.NavigationControl(), "top-right");
+    m.addControl(new maplibregl.ScaleControl(), "bottom-left");
+    const marker = new maplibregl.Marker({ color: "#14323b" });
+    let controller: AbortController | undefined;
+    m.on("error", (e) => {
+      if ((e as { sourceId?: string }).sourceId === "terrain")
+        setMapError(
+          "Elevation tiles unavailable. Return to 2D or check network access.",
+        );
+      else if ((e as { sourceId?: string }).sourceId === "satellite")
+        setMapError("Layer unavailable. Reload the atlas.");
+    });
+    m.on("load", () => {
+      m.addSource("samples", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      m.addLayer({
+        id: "samples",
+        type: "circle",
+        source: "samples",
+        paint: {
+          "circle-radius": 4,
+          "circle-stroke-color": "white",
+          "circle-stroke-width": 1,
+        },
+      });
+      m.addSource("extent", {
+        type: "geojson",
+        data: {
+          type: "Feature",
+          properties: {},
+          geometry: {
+            type: "LineString",
+            coordinates: [
+              [73.7, 18.4],
+              [74, 18.4],
+              [74, 18.7],
+              [73.7, 18.7],
+              [73.7, 18.4],
+            ],
+          },
+        },
+      });
+      m.addLayer({
+        id: "boundary",
+        source: "extent",
+        type: "line",
+        paint: {
+          "line-width": 1.5,
+          "line-color": "#b1eddb",
+          "line-dasharray": [4, 3],
+        },
+      });
+      m.fitBounds(
+        [
+          [73.7, 18.4],
+          [74, 18.7],
+        ],
+        { padding: 24, duration: 0, pitch: 0, bearing: 0 },
+      );
+      setReady(true);
+    });
+    m.on("click", async (e) => {
+      controller?.abort();
+      const current = (controller = new AbortController());
+      const { lat, lng } = e.lngLat;
+      setPoint(undefined);
+      setAnswer("");
+      marker.remove();
+      if (lat < 18.4 || lat > 18.7 || lng < 73.7 || lng > 74) {
+        setMessage("Outside the Pune pilot. Select inside the outline.");
+        return;
+      }
+      marker.setLngLat(e.lngLat).addTo(m);
+      setMessage("Reading cell…");
+      try {
+        const r = await fetch(
+          "/api/atlas?action=point&lat=" + lat + "&lon=" + lng,
+          { signal: current.signal },
+        );
+        if (!r.ok) throw Error();
+        const data = await r.json();
+        if (!current.signal.aborted) setPoint(data);
+      } catch {
+        if (!current.signal.aborted) setMessage("No atlas cell available.");
+      }
+    });
+    return () => {
+      controller?.abort();
+      observer.disconnect();
+      marker.remove();
+      m.remove();
+      map.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !atlas) return;
+    if (m.getLayer("overlay")) m.removeLayer("overlay");
+    if (m.getSource("satellite")) m.removeSource("satellite");
+    const [w, s, e, n] = atlas.bbox;
+    m.addSource("satellite", {
+      type: "image",
+      url: file(layer),
+      coordinates: [
+        [w, n],
+        [e, n],
+        [e, s],
+        [w, s],
+      ],
+    });
+    m.addLayer(
+      {
+        id: "overlay",
+        type: "raster",
+        source: "satellite",
+        paint: {
+          "raster-opacity": opacity / 100,
+          "raster-resampling": layer === "cover" ? "nearest" : "linear",
+          "raster-fade-duration": 0,
+        },
+      },
+      "samples",
+    );
+  }, [atlas, index, ready, layer]);
+  useEffect(() => {
+    const m = map.current;
+    if (ready && m?.getLayer("overlay"))
+      m.setPaintProperty("overlay", "raster-opacity", opacity / 100);
+  }, [opacity]);
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    if (tilt && !m.getSource("terrain"))
+      m.addSource("terrain", {
+        type: "raster-dem",
+        tiles: [
+          window.location.origin +
+            "/api/atlas?action=terrain&z={z}&x={x}&y={y}",
+        ],
+        tileSize: 256,
+        encoding: "terrarium",
+        minzoom: 8,
+        maxzoom: 10,
+        bounds: [73.7, 18.4, 74, 18.7],
+      });
+    if (tilt && m.getZoom() < 8) m.setZoom(8);
+    m.setTerrain(tilt ? { source: "terrain", exaggeration: 1.5 } : null);
+    m.easeTo({ pitch: tilt ? 55 : 0, bearing: tilt ? -18 : 0 });
+    if (!tilt) setMapError("");
+  }, [tilt, ready]);
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m || !result) return;
+    const features = result.geojson.features.filter(
+      (f) => f.properties?.[mode] != null,
+    );
+    (m.getSource("samples") as maplibregl.GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: samples ? features : [],
+    });
+    const palette: maplibregl.ExpressionSpecification =
+      mode === "ndvi"
+        ? [
+            "interpolate",
+            ["linear"],
+            ["get", "ndvi"],
+            -1,
+            "#d97706",
+            0,
+            "#eab308",
+            1,
+            "#16a34a",
+          ]
+        : mode === "lst_c"
+          ? [
+              "interpolate",
+              ["linear"],
+              ["get", "lst_c"],
+              10,
+              "#2563eb",
+              30,
+              "#facc15",
+              50,
+              "#dc2626",
+            ]
+          : mode === "flood_candidate"
+            ? [
+                "case",
+                ["==", ["get", "flood_candidate"], true],
+                "#2563eb",
+                "#64748b",
+              ]
+            : [
+                "match",
+                ["get", "prediction"],
+                "vegetation",
+                "#16a34a",
+                "built",
+                "#ea580c",
+                "water",
+                "#2563eb",
+                "#a3a3a3",
+              ];
+    m.setPaintProperty("samples", "circle-color", palette);
+  }, [ready, result, mode, samples]);
+  async function ask() {
+    if (!obs) return;
+    setAsking(true);
+    setAnswer("");
+    try {
+      const r = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question, evidence: { ...obs, cell } }),
+      });
+      const data = await r.json();
+      setAnswer(r.ok ? data.answer + " · " + data.warning : data.detail);
+    } catch {
+      setAnswer("Local model unavailable.");
+    } finally {
+      setAsking(false);
+    }
+  }
+  return (
+    <main>
+      <header>
+        <strong>
+          <span className="logo">◈</span> TerraMind <em>AI</em>
+        </strong>
+        <span className="brand">EARTH OBSERVATION</span>
+        <span className="status">{db}</span>
+      </header>
+      <div className="workspace">
+        <aside>
+          <small>MAHARASHTRA · INDIA</small>
+          <h1>Pune explorer</h1>
+          <p>
+            Historical satellite observations within the approximate pilot
+            boundary.
+          </p>
+          {notice && <p role="status">{notice}</p>}
+          {obs && atlas && (
+            <>
+              <h2>Observation</h2>
+              <div className="pair">
+                {atlas.observations.map((o, i) => (
+                  <button
+                    key={o.date}
+                    aria-pressed={index === i}
+                    onClick={() => {
+                      setIndex(i);
+                      if (layer === "change") setLayer("ndvi");
+                      setAnswer("");
+                    }}
+                  >
+                    {o.date}
+                  </button>
+                ))}
+              </div>
+              <h2>Map layers</h2>
+              <div className="pair">
+                {(Object.keys(layers) as Layer[]).map((k) => (
+                  <button
+                    key={k}
+                    aria-pressed={layer === k}
+                    onClick={() => {
+                      if (k === "change") setIndex(1);
+                      setLayer(k);
+                    }}
+                  >
+                    {layers[k][0]}
+                  </button>
+                ))}
+              </div>
+              <label className="range">
+                Opacity
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={opacity}
+                  onChange={(e) => setOpacity(+e.target.value)}
+                />
+                {opacity}%
+              </label>
+              <div className="metrics">
+                <div>
+                  Mean NDVI<b>{obs.ndvi_mean.toFixed(3)}</b>
+                  {pct(obs.valid_fraction)} clear
+                </div>
+                <div>
+                  Surface heat<b>{obs.heat_mean.toFixed(1)} °C</b>
+                  {obs.heat_date}
+                </div>
+              </div>
+              <p>
+                {layer === "change"
+                  ? `Jan 24 → Feb 3 · Mean ΔNDVI ${atlas.change.mean_ndvi_change.toFixed(3)} over ${atlas.change.common_cells.toLocaleString("en-US")} paired cells. Short-term variation only.`
+                  : layer === "heat"
+                    ? "Landsat land surface temperature. This differs from air temperature."
+                    : layer === "confidence"
+                      ? "Highest class probability. This estimate is uncalibrated."
+                      : "Dark gaps indicate masked observations."}
+              </p>
+              <details open>
+                <summary>Cell inspector</summary>
+                {point && cell ? (
+                  <>
+                    <p>
+                      {point.lat.toFixed(5)}° N · {point.lon.toFixed(5)}° E
+                    </p>
+                    <dl>
+                      {Object.entries({
+                        NDVI: fmt(cell.ndvi),
+                        NDBI: fmt(cell.ndbi),
+                        "Surface heat": fmt(cell.heat, " °C", 1),
+                        Cover: cell.cover ?? "Masked",
+                        Confidence:
+                          cell.confidence === null
+                            ? "Masked"
+                            : pct(cell.confidence),
+                        "Grid NDVI": fmt(cell.grid_ndvi),
+                        "Grid heat": fmt(cell.grid_heat, " °C", 1),
+                      }).map(([k, v]) => (
+                        <div key={k}>
+                          <dt>{k}</dt>
+                          <dd>{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <p>
+                      16 × 16 grid · {cell.ndvi_count} optical and{" "}
+                      {cell.heat_count} thermal readings
+                    </p>
+                  </>
+                ) : (
+                  <p aria-live="polite">{message}</p>
+                )}
+              </details>
+              <details>
+                <summary>Model evaluation</summary>
+                <p>{atlas.method}</p>
+                {[obs.metrics.worldcover, obs.metrics.esri].map((s, i) => (
+                  <div key={i}>
+                    <b>{i ? "Esri cross-check" : "WorldCover holdout"}</b>
+                    <p>
+                      Macro F1 {s.macro_f1.toFixed(3)} · {s.count} cells
+                    </p>
+                    {s.classes.map((c, j) => (
+                      <div key={c}>
+                        {c} · IoU {s.iou[j].toFixed(3)}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                <p>
+                  Weak performance on other/bare surfaces. Avoid using these
+                  predictions for parcel decisions.
+                </p>
+              </details>
+              <details>
+                <summary>Sources & downloads</summary>
+                <p>
+                  {obs.scene} · {obs.date}
+                </p>
+                <p>
+                  {obs.landsat} · {obs.heat_date}
+                </p>
+                <p>{atlas.attribution}</p>
+                <a href={file("observations")} download={obs.date + ".tif"}>
+                  GeoTIFF
+                </a>{" "}
+                ·{" "}
+                <a download={obs.date + ".csv"} href={file("samples")}>
+                  Training CSV
+                </a>
+              </details>
+              <details>
+                <summary>Local AI assistant</summary>
+                <label>
+                  Question
+                  <input
+                    value={question}
+                    maxLength={500}
+                    placeholder="Explain this observation"
+                    onChange={(e) => setQuestion(e.target.value)}
+                  />
+                </label>
+                <button disabled={!question.trim() || asking} onClick={ask}>
+                  {asking ? "Thinking…" : "Ask Ollama"}
+                </button>
+                <p>{answer || "Requires a configured local Ollama model."}</p>
+              </details>
+              <button
+                className="primary"
+                onClick={() =>
+                  save({ atlas, layer, selected: obs.date, point })
+                }
+              >
+                Download report ↓
+              </button>
+            </>
+          )}
+          <details>
+            <summary>CSV analysis lab</summary>
+            {result && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={samples}
+                  onChange={(e) => setSamples(e.target.checked)}
+                />{" "}
+                Show sample points
+              </label>
+            )}
+            <Analysis
+              onResult={(r) => {
+                setResult(r);
+                setSamples(true);
+                setMode("ndvi");
+              }}
+              onMode={setMode}
+            />
+          </details>
+          <details>
+            <summary>Scene catalogue</summary>
+            <Scenes />
+          </details>
+        </aside>
+        <section className="viewport">
+          <div className="map" ref={el} aria-label="Interactive Pune map" />
+          <div className="tools">
+            <button
+              disabled={!ready}
+              aria-pressed={tilt}
+              onClick={() => setTilt(!tilt)}
+            >
+              {tilt ? "2D view" : "3D terrain"}
+            </button>
+            <button
+              onClick={() => {
+                setTilt(false);
+                map.current?.fitBounds(
+                  [
+                    [73.7, 18.4],
+                    [74, 18.7],
+                  ],
+                  { padding: 24, pitch: 0, bearing: 0 },
+                );
+              }}
+            >
+              Recenter
+            </button>
+          </div>
+          {mapError && <p className="error">{mapError}</p>}
+          {obs && (
+            <div className="legend">
+              <b>{legend[0]}</b> ·{" "}
+              {layer === "heat"
+                ? obs.heat_date
+                : layer === "change"
+                  ? "24 Jan – 03 Feb 2021"
+                  : obs.date}
+              {layer !== "rgb" && (
+                <div
+                  className="gradient"
+                  style={{
+                    background: "linear-gradient(90deg," + legend[3] + ")",
+                  }}
+                />
+              )}
+              <div className="ends">
+                <span>{legend[1]}</span>
+                <span>{legend[2]}</span>
+              </div>
+            </div>
+          )}
+          <footer>
+            Copernicus Sentinel-2 · USGS Landsat · ESA WorldCover
+            {tilt ? " · Mapzen / AWS terrain ×1.5" : ""}
+          </footer>
+        </section>
+      </div>
+    </main>
+  );
+}
