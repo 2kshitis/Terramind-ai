@@ -30,6 +30,8 @@ type Score = {
   iou: number[];
 };
 type Observation = {
+  optical?: boolean;
+  version?: string;
   date: string;
   scene: string;
   landsat: string;
@@ -41,6 +43,7 @@ type Observation = {
   metrics: { train: number; worldcover: Score; esri: Score };
 };
 type Atlas = {
+  hosted?: boolean;
   bbox: number[];
   version: string;
   observations: Observation[];
@@ -98,7 +101,7 @@ export default function Home() {
     legend = layers[layer];
   const file = (name: string) =>
     "/api/atlas?action=file&version=" +
-    atlas?.version +
+    (obs?.version ?? atlas?.version) +
     "&index=" +
     index +
     "&name=" +
@@ -109,6 +112,10 @@ export default function Home() {
       .then((a) => {
         if (a.available) {
           setAtlas(a);
+          const recent = a.observations.findIndex(
+            (o: Observation) => o.optical && o.valid_fraction >= 0.7,
+          );
+          if (recent >= 0) setIndex(recent);
           setNotice("");
         } else setNotice(a.reason ?? "Connect the API to load the atlas.");
       })
@@ -388,15 +395,14 @@ export default function Home() {
           <span className="logo">◈</span> TerraMind <em>AI</em>
         </strong>
         <span className="brand">EARTH OBSERVATION</span>
-        <span className="status">{db}</span>
+        <span className="status">{atlas?.hosted ? "Published atlas" : db}</span>
       </header>
       <div className="workspace">
         <aside>
           <small>MAHARASHTRA · INDIA</small>
           <h1>Pune explorer</h1>
           <p>
-            Historical satellite observations within the approximate pilot
-            boundary.
+            Dated satellite observations within the approximate pilot boundary.
           </p>
           {notice && <p role="status">{notice}</p>}
           {obs && atlas && (
@@ -409,7 +415,8 @@ export default function Home() {
                     aria-pressed={index === i}
                     onClick={() => {
                       setIndex(i);
-                      if (layer === "change") setLayer("ndvi");
+                      if (layer === "change" || (o.optical && layer !== "rgb"))
+                        setLayer("ndvi");
                       setAnswer("");
                     }}
                   >
@@ -419,18 +426,20 @@ export default function Home() {
               </div>
               <h2>Map layers</h2>
               <div className="pair">
-                {(Object.keys(layers) as Layer[]).map((k) => (
-                  <button
-                    key={k}
-                    aria-pressed={layer === k}
-                    onClick={() => {
-                      if (k === "change") setIndex(1);
-                      setLayer(k);
-                    }}
-                  >
-                    {layers[k][0]}
-                  </button>
-                ))}
+                {(Object.keys(layers) as Layer[])
+                  .filter((k) => !obs.optical || k === "rgb" || k === "ndvi")
+                  .map((k) => (
+                    <button
+                      key={k}
+                      aria-pressed={layer === k}
+                      onClick={() => {
+                        if (k === "change") setIndex(1);
+                        setLayer(k);
+                      }}
+                    >
+                      {layers[k][0]}
+                    </button>
+                  ))}
               </div>
               <label className="range">
                 Opacity
@@ -446,21 +455,38 @@ export default function Home() {
               <div className="metrics">
                 <div>
                   Mean NDVI<b>{obs.ndvi_mean.toFixed(3)}</b>
-                  {pct(obs.valid_fraction)} clear
+                  {obs.optical
+                    ? "Clear cells only"
+                    : pct(obs.valid_fraction) + " clear"}
                 </div>
                 <div>
-                  Surface heat<b>{obs.heat_mean.toFixed(1)} °C</b>
-                  {obs.heat_date}
+                  {obs.optical ? (
+                    <>
+                      NDVI coverage<b>{pct(obs.valid_fraction)}</b>Sentinel-2
+                    </>
+                  ) : (
+                    <>
+                      Surface heat<b>{obs.heat_mean.toFixed(1)} °C</b>
+                      {obs.heat_date}
+                    </>
+                  )}
                 </div>
               </div>
               <p>
-                {layer === "change"
-                  ? `Jan 24 → Feb 3 · Mean ΔNDVI ${atlas.change.mean_ndvi_change.toFixed(3)} over ${atlas.change.common_cells.toLocaleString("en-US")} paired cells. Short-term variation only.`
-                  : layer === "heat"
-                    ? "Landsat land surface temperature. This differs from air temperature."
-                    : layer === "confidence"
-                      ? "Highest class probability. This estimate is uncalibrated."
-                      : "Dark gaps indicate masked observations."}
+                {obs.optical
+                  ? layer === "rgb"
+                    ? "True colour includes clouds. Switch to Vegetation to see screened cells."
+                    : (obs.valid_fraction < 0.5
+                        ? "Low coverage. Try 19 December for a clearer view. "
+                        : "") +
+                      "Dark gaps are masked. Select 2021 for heat, land cover and model evaluation."
+                  : layer === "change"
+                    ? `Jan 24 → Feb 3 · Mean ΔNDVI ${atlas.change.mean_ndvi_change.toFixed(3)} over ${atlas.change.common_cells.toLocaleString("en-US")} paired cells. Short-term variation only.`
+                    : layer === "heat"
+                      ? "Landsat land surface temperature. This differs from air temperature."
+                      : layer === "confidence"
+                        ? "Highest class probability. This estimate is uncalibrated."
+                        : "Dark gaps indicate masked observations."}
               </p>
               <details open>
                 <summary>Cell inspector</summary>
@@ -472,15 +498,19 @@ export default function Home() {
                     <dl>
                       {Object.entries({
                         NDVI: fmt(cell.ndvi),
-                        NDBI: fmt(cell.ndbi),
-                        "Surface heat": fmt(cell.heat, " °C", 1),
-                        Cover: cell.cover ?? "Masked",
-                        Confidence:
-                          cell.confidence === null
-                            ? "Masked"
-                            : pct(cell.confidence),
-                        "Grid NDVI": fmt(cell.grid_ndvi),
-                        "Grid heat": fmt(cell.grid_heat, " °C", 1),
+                        ...(obs.optical
+                          ? { "Grid NDVI": fmt(cell.grid_ndvi) }
+                          : {
+                              NDBI: fmt(cell.ndbi),
+                              "Surface heat": fmt(cell.heat, " °C", 1),
+                              Cover: cell.cover ?? "Masked",
+                              Confidence:
+                                cell.confidence === null
+                                  ? "Masked"
+                                  : pct(cell.confidence),
+                              "Grid NDVI": fmt(cell.grid_ndvi),
+                              "Grid heat": fmt(cell.grid_heat, " °C", 1),
+                            }),
                       }).map(([k, v]) => (
                         <div key={k}>
                           <dt>{k}</dt>
@@ -489,68 +519,87 @@ export default function Home() {
                       ))}
                     </dl>
                     <p>
-                      16 × 16 grid · {cell.ndvi_count} optical and{" "}
-                      {cell.heat_count} thermal readings
+                      16 × 16 grid · {cell.ndvi_count} optical readings
+                      {!obs.optical &&
+                        " · " + cell.heat_count + " thermal readings"}
                     </p>
                   </>
                 ) : (
                   <p aria-live="polite">{message}</p>
                 )}
               </details>
-              <details>
-                <summary>Model evaluation</summary>
-                <p>{atlas.method}</p>
-                {[obs.metrics.worldcover, obs.metrics.esri].map((s, i) => (
-                  <div key={i}>
-                    <b>{i ? "Esri cross-check" : "WorldCover holdout"}</b>
-                    <p>
-                      Macro F1 {s.macro_f1.toFixed(3)} · {s.count} cells
-                    </p>
-                    {s.classes.map((c, j) => (
-                      <div key={c}>
-                        {c} · IoU {s.iou[j].toFixed(3)}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-                <p>
-                  Weak performance on other/bare surfaces. Avoid using these
-                  predictions for parcel decisions.
-                </p>
-              </details>
+              {!obs.optical && (
+                <details>
+                  <summary>Model evaluation</summary>
+                  <p>{atlas.method}</p>
+                  {[obs.metrics.worldcover, obs.metrics.esri].map((s, i) => (
+                    <div key={i}>
+                      <b>{i ? "Esri cross-check" : "WorldCover holdout"}</b>
+                      <p>
+                        Macro F1 {s.macro_f1.toFixed(3)} · {s.count} cells
+                      </p>
+                      {s.classes.map((c, j) => (
+                        <div key={c}>
+                          {c} · IoU {s.iou[j].toFixed(3)}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  <p>
+                    Weak performance on other/bare surfaces. Avoid using these
+                    predictions for parcel decisions.
+                  </p>
+                </details>
+              )}
               <details>
                 <summary>Sources & downloads</summary>
                 <p>
                   {obs.scene} · {obs.date}
                 </p>
-                <p>
-                  {obs.landsat} · {obs.heat_date}
-                </p>
-                <p>{atlas.attribution}</p>
+                {obs.optical ? (
+                  <p>
+                    Modified Copernicus Sentinel-2 data 2026 via Earth Search.
+                    Download contains NDVI.
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      {obs.landsat} · {obs.heat_date}
+                    </p>
+                    <p>{atlas.attribution}</p>
+                  </>
+                )}
                 <a href={file("observations")} download={obs.date + ".tif"}>
                   GeoTIFF
                 </a>{" "}
-                ·{" "}
-                <a download={obs.date + ".csv"} href={file("samples")}>
-                  Training CSV
-                </a>
+                {!obs.optical && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <a download={obs.date + ".csv"} href={file("samples")}>
+                      Training CSV
+                    </a>
+                  </>
+                )}
               </details>
-              <details>
-                <summary>Local AI assistant</summary>
-                <label>
-                  Question
-                  <input
-                    value={question}
-                    maxLength={500}
-                    placeholder="Explain this observation"
-                    onChange={(e) => setQuestion(e.target.value)}
-                  />
-                </label>
-                <button disabled={!question.trim() || asking} onClick={ask}>
-                  {asking ? "Thinking…" : "Ask Ollama"}
-                </button>
-                <p>{answer || "Requires a configured local Ollama model."}</p>
-              </details>
+              {!atlas.hosted && (
+                <details>
+                  <summary>Local AI assistant</summary>
+                  <label>
+                    Question
+                    <input
+                      value={question}
+                      maxLength={500}
+                      placeholder="Explain this observation"
+                      onChange={(e) => setQuestion(e.target.value)}
+                    />
+                  </label>
+                  <button disabled={!question.trim() || asking} onClick={ask}>
+                    {asking ? "Thinking…" : "Ask Ollama"}
+                  </button>
+                  <p>{answer || "Requires a configured local Ollama model."}</p>
+                </details>
+              )}
               <button
                 className="primary"
                 onClick={() =>
@@ -561,27 +610,29 @@ export default function Home() {
               </button>
             </>
           )}
-          <details>
-            <summary>CSV analysis lab</summary>
-            {result && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={samples}
-                  onChange={(e) => setSamples(e.target.checked)}
-                />{" "}
-                Show sample points
-              </label>
-            )}
-            <Analysis
-              onResult={(r) => {
-                setResult(r);
-                setSamples(true);
-                setMode("ndvi");
-              }}
-              onMode={setMode}
-            />
-          </details>
+          {!atlas?.hosted && (
+            <details>
+              <summary>CSV analysis lab</summary>
+              {result && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={samples}
+                    onChange={(e) => setSamples(e.target.checked)}
+                  />{" "}
+                  Show sample points
+                </label>
+              )}
+              <Analysis
+                onResult={(r) => {
+                  setResult(r);
+                  setSamples(true);
+                  setMode("ndvi");
+                }}
+                onMode={setMode}
+              />
+            </details>
+          )}
           <details>
             <summary>Scene catalogue</summary>
             <Scenes />

@@ -66,7 +66,7 @@ class AtlasTests(unittest.TestCase):
     def test_asset_limits(self):
         for version, index, name in [
             ("../x", 0, "ndvi"),
-            (self.version, 3, "rgb"),
+            (self.version, 4, "rgb"),
             (self.version, 1, "cells.bin"),
         ]:
             self.assertEqual(
@@ -76,3 +76,21 @@ class AtlasTests(unittest.TestCase):
                 ).status_code,
                 422,
             )
+
+    def test_december_is_optional_and_has_no_heat_or_predictions(self):
+        self.publish()
+        version = "d23ba20703081de2"
+        dates = ["2026-12-19","2026-12-21"]
+        for index in (2,3):
+            folder = self.path / version / str(index)
+            folder.mkdir(parents=True)
+            (folder/"cells.bin").write_bytes(CELL.pack(.25,*([float("nan")]*4))*4)
+        (self.path/"december.json").write_text(json.dumps({
+            "version":version, "observations":[{"date":day,"optical":True} for day in dates]
+        }))
+        result = self.client.get("/v1/atlas/point?lat=18.5&lon=73.8").json()
+        self.assertEqual(len(result["observations"]),4)
+        for row in result["observations"][2:]:
+            self.assertEqual(row["ndvi"],.25)
+            self.assertIsNone(row["heat"])
+            self.assertIsNone(row["cover"])

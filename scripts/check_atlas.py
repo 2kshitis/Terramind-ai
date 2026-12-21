@@ -45,6 +45,17 @@ def check(root):
                     .startswith(b"\x89PNG\r\n\x1a\n")
                 ):
                     raise ValueError("Invalid terrain tile")
+    if (root/"december.json").exists():
+        recent = json.loads((root/"december.json").read_text())
+        checksums = recent["sha256"]
+        key = hashlib.sha256(json.dumps(checksums,sort_keys=True).encode()).hexdigest()[:16]
+        expected = {f"{i}/{f}" for i in (2,3) for f in ("ndvi.png","rgb.png","observations.tif","cells.bin")}
+        if set(checksums)!=expected or key!=recent["version"]:
+            raise ValueError("Invalid December manifest")
+        for file,digest in checksums.items():
+            if hashlib.sha256((root/key/file).read_bytes()).hexdigest()!=digest:
+                raise ValueError(f"Invalid December asset {file}")
+        print("Verified December 2026",key)
     print("Verified", version, len(meta["sha256"]), "atlas assets and terrain tiles")
 
 

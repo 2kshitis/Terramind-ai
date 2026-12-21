@@ -1,5 +1,17 @@
 # TerraMind AI | Pune satellite atlas
 
+[Open the Pune dashboard](https://terramind-pune.vercel.app) · [FastAPI docs](https://terramind-pune-api.vercel.app/docs)
+
+## December 2026 update
+
+The published dashboard includes Sentinel-2 L2A RGB and NDVI for December 19 and 21, 2026. The earlier date is selected first because 95.0% of the pilot passed the optical mask, compared with 18.4% on December 21. RGB includes clouds. Only cells with Sentinel scene classification 4, 5 or 6 and valid red/NIR reflectance contribute to NDVI. Avoid interpreting changes between differently masked dates as land conversion. These scenes have no thermal measurements or new land-cover predictions. Select January or February 2021 to access the original model, heat and change layers.
+
+For a local copy, extract the December add-on in the same repository root as the historical bundle, or run `python scripts/add_december.py` after the historical build with the ingestion dependencies installed. Recheck with `python scripts/check_atlas.py`. The add-on uses fixed public AWS COGs for tile 43QCA, not a live feed. Contains modified Copernicus Sentinel data (2026).
+
+The Vercel deployment is a public snapshot. It uses a packaged bounding box, precomputed model outputs and bundled data. PostGIS, Ollama and training on uploaded CSVs are local features. The deployment was uploaded separately from Git. To reproduce it, stage services/api with requirements-core.txt as requirements.txt and the generated data directory alongside main.py, then deploy the FastAPI project. Deploy apps/web as Next.js with API_URL set to the API origin. Never include .env files in uploads. Source changes and regenerated data need a new deployment.
+
+## Historical atlas
+
 Explore two dry-season Sentinel-2 observations of the Pune area, inspect local vegetation and Landsat surface heat, and compare a land-cover classifier with two reference maps. This historical research demo uses a rectangular pilot (73.70–74.00 E, 18.40–18.70 N). The rectangle is approximate. Do not use it as a municipal boundary or for emergency decisions.
 
 ## Start locally

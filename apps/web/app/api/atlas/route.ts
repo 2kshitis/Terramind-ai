@@ -13,12 +13,15 @@ export async function GET(req: NextRequest) {
   params.delete("action");
   try {
     const r = await fetch(
-      (process.env.API_URL ?? "http://127.0.0.1:8000") +
+      (process.env.API_URL ??
+        (process.env.VERCEL
+          ? "https://terramind-pune-api.vercel.app"
+          : "http://127.0.0.1:8000")) +
         "/v1/atlas" +
         path +
         "?" +
         params,
-      { cache: "no-store", signal: AbortSignal.timeout(15000) },
+      { cache: "no-store", signal: AbortSignal.timeout(30000) },
     );
     return new Response(r.body, {
       status: r.status,

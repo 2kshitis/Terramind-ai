@@ -22,6 +22,10 @@ def health():
 
 @app.get("/readyz")
 def ready():
+    if os.getenv("VERCEL"):
+        if not atlas()["available"]:
+            raise HTTPException(503, "Atlas unavailable")
+        return {"status":"ready","mode":"bundled"}
     try:
         with connect() as conn:
             conn.execute("SELECT PostGIS_Version()").fetchone()
@@ -31,6 +35,9 @@ def ready():
 
 @app.get("/v1/areas")
 def areas():
+    if os.getenv("VERCEL"):
+        w,s,e,n=BBOX
+        return [{"id":"pune","name":"Pune pilot","geometry":{"type":"Polygon","coordinates":[[[w,s],[w,n],[e,n],[e,s],[w,s]]]}}]
     try:
         with connect() as conn:
             rows = conn.execute("SELECT id,name,ST_AsGeoJSON(geom) FROM areas ORDER BY id").fetchall()
@@ -40,6 +47,9 @@ def areas():
 
 @app.get("/v1/inspect")
 def inspect(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    if os.getenv("VERCEL"):
+        inside = BBOX[0]<=lon<=BBOX[2] and BBOX[1]<=lat<=BBOX[3]
+        return {"latitude":lat,"longitude":lon,"area_id":"pune" if inside else None,"observations":[]}
     try:
         with connect() as conn:
             row = conn.execute("SELECT id FROM areas WHERE ST_Covers(geom,ST_SetSRID(ST_MakePoint(%s,%s),4326)) LIMIT 1",(lon,lat)).fetchone()

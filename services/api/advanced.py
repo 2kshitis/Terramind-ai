@@ -13,18 +13,24 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 router = APIRouter()
-DATA = Path(os.getenv("TERRAMIND_DATA", "/data"))
+DATA = Path(os.getenv("TERRAMIND_DATA", str(Path(__file__).parent/"data") if os.getenv("VERCEL") else "/data"))
 
 
 @router.get("/v1/products")
 def products():
     if (DATA / "atlas.json").is_file():
         meta = atlas()
-        return {**meta, **meta["observations"][-1]}
+        return {**meta, **meta["observations"][1]}
     path = DATA / "manifest.json"
     if not path.is_file():
         return {"available": False, "reason": "No satellite product ingested"}
-    return {"available": True, **json.loads(path.read_text())}
+    meta = json.loads(path.read_text())
+    extra = DATA / "december.json"
+    if extra.is_file():
+        optical = json.loads(extra.read_text())
+        meta["december"] = optical
+        meta["observations"].extend(dict(o,version=optical["version"]) for o in optical["observations"])
+    return {"available": True, "hosted": bool(os.getenv("VERCEL")), **meta}
 
 
 @router.get("/v1/products/ndvi.png")
@@ -95,13 +101,19 @@ def atlas():
     path = DATA / "atlas.json"
     if not path.is_file():
         return {"available": False, "reason": "Run python scripts/build_atlas.py"}
-    return {"available": True, **json.loads(path.read_text())}
+    meta = json.loads(path.read_text())
+    extra = DATA / "december.json"
+    if extra.is_file():
+        optical = json.loads(extra.read_text())
+        meta["december"] = optical
+        meta["observations"].extend(dict(o,version=optical["version"]) for o in optical["observations"])
+    return {"available": True, "hosted": bool(os.getenv("VERCEL")), **meta}
 
 
 @router.get("/v1/atlas/file")
 def asset(
     version: str = Query(pattern="^[a-f0-9]{16}$"),
-    index: int = Query(ge=0, le=1),
+    index: int = Query(ge=0, le=3),
     name: Literal[
         "rgb",
         "ndvi",
@@ -133,7 +145,7 @@ def point(lat: float = Query(ge=18.4, le=18.7), lon: float = Query(ge=73.7, le=7
     y = min(n - 1, int(n * (north - lat) / (north - south)))
     rows = []
     for i, obs in enumerate(meta["observations"]):
-        with (DATA / meta["version"] / str(i) / "cells.bin").open("rb") as src:
+        with (DATA / obs.get("version",meta["version"]) / str(i) / "cells.bin").open("rb") as src:
             src.seek((y * n + x) * CELL.size)
             values = CELL.unpack(src.read(CELL.size))
             # Mean of clear pixels in the surrounding fixed 16 by 16 block.
@@ -155,7 +167,7 @@ def point(lat: float = Query(ge=18.4, le=18.7), lon: float = Query(ge=73.7, le=7
             valid = [v[k] for v in samples if math.isfinite(v[k])]
             row["grid_" + key] = sum(valid) / len(valid) if valid else None
             row[key + "_count"] = len(valid)
-        rows.append(dict(date=obs["date"], heat_date=obs["heat_date"], **row))
+        rows.append(dict(date=obs["date"], heat_date=obs.get("heat_date"), **row))
     return {
         "lat": lat,
         "lon": lon,
