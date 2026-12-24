@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { decode, makeNetwork } from "./engine";
+import { createPlanner, MAX_STOPS, type Stop } from "./itinerary";
 import css from "./city.module.css";
 
 type Network = ReturnType<typeof makeNetwork>;
@@ -114,40 +115,96 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
   const view = useRef<HTMLDivElement>(null);
   const [shortest, setShortest] = useState(false);
   const [secondary, selectAlternative] = useState(false);
-  const primary = useMemo(
-    () =>
-      net.route(
-        start.id,
-        end.id,
-        peak,
-        undefined,
-        undefined,
-        false,
-        undefined,
-        shortest,
-      ),
-    [start, end, net, peak, shortest],
+  const [via, setVia] = useState<Stop[]>([]);
+  const [undo, setUndo] = useState<Stop[] | null>(null);
+  const [report, setReport] = useState("");
+  const searchBox = useRef<HTMLInputElement>(null);
+  const planner = useMemo(
+    () => createPlanner(net, peak, shortest),
+    [net, peak, shortest],
   );
+  const itinerary = useMemo(() => [start, ...via, end], [start, via, end]);
+  const primary = useMemo(() => planner.trip(itinerary), [planner, itinerary]);
   const detour = useMemo(() => {
     if (!primary?.segments.length) return null;
-    const alt = net.route(
-      start.id,
-      end.id,
-      peak,
-      new Set(primary.segments),
-      undefined,
-      false,
-      undefined,
-      shortest,
-    );
+    const alt = planner.trip(itinerary, new Set(primary.segments));
     return alt?.d === primary.d ? null : alt;
-  }, [primary, net, start, end, peak, shortest]);
+  }, [planner, primary, itinerary]);
+  const target =
+    which === 0
+      ? "A"
+      : which === 1
+        ? "B"
+        : which === -1
+          ? "a new stop"
+          : "stop " + (which - 1);
+  function edit(next: Stop[]) {
+    setVia(next);
+    setUndo(null);
+    setReport("");
+    choose(1);
+    type("");
+    say("");
+    animate(0);
+    selectAlternative(false);
+  }
+  function optimize() {
+    const best = planner.optimize(start, via, end);
+    if (!best) {
+      say("No order connects all stops on this network.");
+      return;
+    }
+    const improved = planner.trip([start, ...best, end])!;
+    const same = best.every((v, i) => v === via[i]);
+    if (same) {
+      setReport("This order is already optimal for the selected mode.");
+      selectAlternative(false);
+      animate(0);
+      return;
+    }
+    edit(best);
+    setUndo(via);
+    setReport(
+      primary
+        ? "Saved " +
+            (shortest
+              ? distance(primary.metres - improved.metres)
+              : (primary.minutes - improved.minutes).toFixed(1) + " min") +
+            " compared with the original primary route."
+        : "Found a connected order for all stops.",
+    );
+  }
+  useEffect(() => {
+    setReport("");
+    setUndo(null);
+  }, [planner, start, end]);
   const result = secondary && detour ? detour : primary;
   const alternative = secondary && detour ? primary : detour;
   useEffect(() => {
     selectAlternative(false);
   }, [primary]);
   function setStop(stop: typeof start, side = which) {
+    if (side === -1 || side >= 2) {
+      if (
+        stop.id === start.id ||
+        stop.id === end.id ||
+        via.some((v, i) => i !== side - 2 && v.id === stop.id)
+      ) {
+        say("Choose a different stop. This one is already in your trip.");
+        return;
+      }
+      if (side === -1 && via.length >= MAX_STOPS) return;
+      edit(
+        side === -1
+          ? [...via, stop]
+          : via.map((v, i) => (i === side - 2 ? stop : v)),
+      );
+      return;
+    }
+    if (via.some((v) => v.id === stop.id)) {
+      say("That location is already an intermediate stop.");
+      return;
+    }
     if (!side) {
       A(stop);
       choose(1);
@@ -215,6 +272,7 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
           <button
             aria-label="Swap endpoints"
             onClick={() => {
+              edit([...via].reverse());
               A(end);
               B(start);
               animate(0);
@@ -223,8 +281,75 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
             ⇅
           </button>
         </div>
+        {via.map((v, i) => (
+          <div key={v.id} className={css.waypoint}>
+            <button
+              aria-pressed={which === i + 2}
+              onClick={() => {
+                choose(i + 2);
+                type("");
+                searchBox.current?.focus();
+              }}
+            >
+              {i + 1} · {v.name}
+            </button>
+            <button
+              aria-label={"Move " + v.name + " up"}
+              disabled={i === 0}
+              onClick={() => {
+                const next = [...via];
+                [next[i - 1], next[i]] = [next[i], next[i - 1]];
+                edit(next);
+              }}
+            >
+              ↑
+            </button>
+            <button
+              aria-label={"Remove " + v.name}
+              onClick={() => edit(via.filter((_, j) => j !== i))}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <div className={css.buttons} style={{ marginTop: 8 }}>
+          <button
+            aria-pressed={which === -1}
+            disabled={via.length >= MAX_STOPS}
+            onClick={() => {
+              choose(which === -1 ? 1 : -1);
+              type("");
+              say("");
+              searchBox.current?.focus();
+            }}
+          >
+            {which === -1 ? "Cancel stop" : "+ Add stop"}
+          </button>
+          {via.length >= 2 ? (
+            <button onClick={optimize}>Optimize order</button>
+          ) : (
+            via.length === 0 && (
+              <button
+                onClick={() => {
+                  A(stops[0]);
+                  B(stops[2]);
+                  edit([stops[8], stops[6], stops[1]]);
+                }}
+              >
+                Try 3 stops
+              </button>
+            )
+          )}
+          {undo && <button onClick={() => edit(undo)}>Undo</button>}
+        </div>
+        {report && (
+          <p role="status" className={css.report}>
+            {report}
+          </p>
+        )}
         <div className={css.search}>
           <input
+            ref={searchBox}
             value={query}
             onChange={(e) => type(e.target.value)}
             onKeyDown={(e) => {
@@ -232,7 +357,13 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
                 setStop(hits[0]);
               if (e.key === "Escape") type("");
             }}
-            placeholder={"Search " + (which ? "destination" : "starting point")}
+            placeholder={
+              which === 0
+                ? "Search starting point"
+                : which === 1
+                  ? "Search destination"
+                  : "Search for " + target
+            }
             aria-label="Find a road or neighbourhood"
           />
           {query.trim() && (
@@ -252,6 +383,7 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
             onClick={() => {
               selectAlternative(false);
               setShortest(false);
+              edit([]);
               A(stops[0]);
               B(stops[2]);
               type("");
@@ -267,9 +399,7 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
         </div>
         <p role="status">
           {notice ||
-            "Tap the map to set " +
-              (which ? "B" : "A") +
-              ". Scroll to pan when zoomed."}
+            "Tap the map to set " + target + ". Scroll to pan when zoomed."}
         </p>
         <div className={css.buttons}>
           <button
@@ -321,6 +451,16 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
                 <strong>{Math.ceil(result.minutes)} min</strong> ·{" "}
                 {distance(result.metres)}
               </div>
+              {via.length > 0 && (
+                <ol className={css.legs}>
+                  {result.parts.map((p, i) => (
+                    <li key={i}>
+                      {itinerary[i + 1].name} · {distance(p.metres)} ·{" "}
+                      {Math.ceil(p.minutes)} min
+                    </li>
+                  ))}
+                </ol>
+              )}
               {alternative && (
                 <p>
                   {secondary ? "Dashed primary" : "Dashed alternative"} ·{" "}
@@ -348,14 +488,26 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
             </div>
             <details>
               <summary>Directions · {result.steps.length} steps</summary>
-              <ol>
-                {result.steps.map((step, i) => (
-                  <li key={i}>
-                    <b>{step.turn}</b> · {step.name} · {distance(step.length)}
-                  </li>
-                ))}
-                <li>Arrive at {end.name}</li>
-              </ol>
+              {result.parts.map((part, j) => (
+                <div key={j}>
+                  {via.length > 0 && (
+                    <p>
+                      <b>
+                        {itinerary[j].name} → {itinerary[j + 1].name}
+                      </b>
+                    </p>
+                  )}
+                  <ol>
+                    {part.steps.map((step, i) => (
+                      <li key={i}>
+                        <b>{step.turn}</b> · {step.name} ·{" "}
+                        {distance(step.length)}
+                      </li>
+                    ))}
+                    <li>Arrive at {itinerary[j + 1].name}</li>
+                  </ol>
+                </div>
+              ))}
             </details>
           </>
         ) : (
@@ -478,14 +630,14 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
                 {name}
               </text>
             ))}
-            {[start, end].map(({ id }, i) => (
+            {[start, end, ...via].map(({ id }, i) => (
               <g
                 key={i}
                 transform={"translate(" + xy[id] + ") scale(" + size + ")"}
               >
                 <circle
                   r="400"
-                  fill={i ? "#102f42" : "#047563"}
+                  fill={i > 1 ? "#af5310" : i ? "#102f42" : "#047563"}
                   stroke="white"
                   strokeWidth="65"
                 />
@@ -496,7 +648,7 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
                   fontSize="425"
                   fill="white"
                 >
-                  {i ? "B" : "A"}
+                  {i > 1 ? i - 1 : i ? "B" : "A"}
                 </text>
               </g>
             ))}

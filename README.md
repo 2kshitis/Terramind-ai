@@ -6,6 +6,15 @@
 
 Open `/city` in the web app. This view runs A* in the browser with an embedded road snapshot. It works independently of the API and database. Select a start and end by name or on the map. Use my location requests a single position after a click and snaps it locally. It requires browser permission and a supported secure context. There is no location upload. Choose Simulate rush hour for synthetic delay zones or Play route for a ten-second illustration.
 
+### Multi-stop trips
+
+Choose **Try 3 stops** and then **Optimize order** to see the Kothrud to Viman Nagar demo. With normal traffic and fastest estimate selected, visiting Baner, Shivajinagar and Koregaon Park in that order takes an estimated 62.0 minutes, compared with 86.3 minutes in the original demo order. These are model estimates, excluding time spent at stops.
+
+Choose **Add stop** to insert up to four intermediate locations by search or map. Select a numbered stop to edit it, use the up arrow to reorder it, or remove it with ×. Swap reverses the whole itinerary. Optimization keeps A and B fixed. It minimizes total time or distance for the selected mode and excludes disconnected legs. Changing settings recalculates the current order. Select Optimize order again to find the best order for the new settings.
+
+The planner caches up to 64 directed A* legs per scenario. It checks up to 24 permutations and skips partial orders that cannot beat the current best. The optional alternative preserves the chosen stop order. Run `node --experimental-strip-types scripts/check_itinerary.mjs` from the repository root for exhaustive order comparisons, one-way and disconnected cases, zero distance and stop limits.
+
+
 The graph contains 158,477 points, 170,473 segments and 1,784 distinct nonempty road labels. It covers the rectangle 73.735–73.985 E, 18.425–18.625 N and includes motorway through tertiary classes and links plus residential, living street and unclassified roads. Zoom to 2× or closer to draw nearby local streets. Routing includes them at every zoom level. Paths and service roads remain outside the graph. Search picks a representative point on a road. The map labels for neighbourhoods are approximate. Directions follow changes in street names and geometry, without turn restrictions or a live traffic feed. Use for algorithm demonstrations only.
 
 Fastest estimate minimizes travel time using assumed speeds of 30 km/h for major roads, 18 for residential roads, 10 for living streets and 22 for unclassified roads. Rush hour applies deterministic synthetic multipliers of 1, 1.7 and 3 to travel times. Orange and red overlays show delays on major roads. Shortest distance minimizes length regardless of traffic while still displaying the estimated time. The dashed alternative penalizes the primary segments during search and reports the original unpenalized time. Distances use a local planar approximation. The central `/routes` view remains available for individual road closures and algorithm comparison.

@@ -196,3 +196,30 @@
   font-size: 12px;
   box-shadow: 0 1px 5px #19374214;
 }
+.waypoint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 40px;
+  gap: 5px;
+  margin-top: 5px;
+}
+.waypoint button:first-child {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar .report {
+  background: #dcf5eb;
+  color: #09574b;
+  padding: 10px;
+  border-radius: 8px;
+}
+.sidebar .legs {
+  font-size: 12px;
+  padding-left: 18px;
+  margin: 6px 0;
+}
+.sidebar .legs li {
+  padding: 4px;
+  border-color: #c9ddf7;
+}
