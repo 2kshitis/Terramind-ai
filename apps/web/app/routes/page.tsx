@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import styles from "./routes.module.css";
 
 type Graph = {
@@ -13,6 +13,7 @@ type Result = {
   visited: string[];
   dijkstra: string[];
   segments: number[];
+  alternative?: { path: string[]; metres: number } | null;
 };
 const sample = {
   start: "2870389530",
@@ -21,8 +22,84 @@ const sample = {
 };
 const tools = ["Start", "End", "Close road"] as const;
 
+function StreetSearch({
+  names,
+  choose,
+  title,
+}: {
+  names: string[];
+  choose: (name: string) => void;
+  title: string;
+}) {
+  const [query, setQuery] = useState("");
+  const matches = names
+    .filter((n) => n.toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 5);
+  return (
+    <div className={styles.lookup}>
+      <input
+        aria-label={title}
+        placeholder={title}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setQuery("");
+          if (e.key === "Enter" && matches.length) {
+            choose(matches[0]);
+            setQuery("");
+          }
+        }}
+      />
+      {query.trim() && (
+        <div className={styles.matches}>
+          {!matches.length && <p>No named road found in this area.</p>}
+          {matches.map((name) => (
+            <button
+              key={name}
+              onClick={() => {
+                choose(name);
+                setQuery("");
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 export default function Routes() {
   const [graph, setGraph] = useState<Graph>();
+  const [zoom, setZoom] = useState(1);
+  const [speed, setSpeed] = useState(20);
+  const viewport = useRef<HTMLDivElement>(null);
+  const streets = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const [a, b, , name] of graph?.edges ?? []) {
+      if (!name) continue;
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name)!.push(a, b);
+    }
+    return Array.from(groups, ([name, ids]) => ({
+      name,
+      id: ids[Math.floor(ids.length / 2)],
+      size: ids.length,
+    })).sort((a, b) => b.size - a.size);
+  }, [graph]);
+  function changeZoom(next: number) {
+    const el = viewport.current;
+    if (!el) return;
+    const cx = (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth;
+    const cy = (el.scrollTop + el.clientHeight / 2) / el.scrollHeight;
+    setZoom(next);
+    requestAnimationFrame(() =>
+      el.scrollTo(
+        cx * el.scrollWidth - el.clientWidth / 2,
+        cy * el.scrollHeight - el.clientHeight / 2,
+      ),
+    );
+  }
   const [trip, setTrip] = useState(sample);
   const [tool, setTool] = useState<(typeof tools)[number]>("Start");
   const [result, setResult] = useState<Result>();
@@ -119,18 +196,58 @@ export default function Routes() {
       .reverse()
       .map((v) => v.toFixed(4))
       .join(", ");
+  const labels: { x: number; y: number; name: string; width: number }[] = [];
+  for (const { name, id } of streets) {
+    const point = xy(id);
+    const width = (name.length * 5.5 + 8) / zoom;
+    const x = Math.max(width, Math.min(950 - width, point.x));
+    const y = point.y - 12 / zoom;
+    if (
+      !labels.some(
+        (l) =>
+          Math.abs(l.x - x) < l.width + width && Math.abs(l.y - y) < 28 / zoom,
+      ) &&
+      ![trip.start, trip.end].some(
+        (k) => Math.abs(xy(k).x - x) < width + 24 && Math.abs(xy(k).y - y) < 35,
+      )
+    )
+      labels.push({ x, y, name, width });
+  }
+  const minutes = (distance: number) =>
+    distance === 0
+      ? "0 min"
+      : (distance * 0.06) / speed < 1
+        ? "<1 min"
+        : Math.round((distance * 0.06) / speed) + " min";
   return (
     <div className={styles.layout}>
       <div className={styles.panel}>
         <a href="/">← TerraMind atlas</a>
         <h1>Pune routes</h1>
         <small>CENTRAL PUNE · DISTANCE PILOT</small>
-        <p>
-          <b>A</b>　{label(trip.start)}
-        </p>
-        <p>
-          <b>B</b>　{label(trip.end)}
-        </p>
+        {(["start", "end"] as const).map((k) => (
+          <div key={k}>
+            <p>
+              <b>{k === "start" ? "A" : "B"}</b>　{label(trip[k])}
+            </p>
+            <StreetSearch
+              title={
+                k === "start"
+                  ? "Search starting road"
+                  : "Search destination road"
+              }
+              names={streets.map((s) => s.name)}
+              choose={(name) => {
+                setTrip({
+                  ...trip,
+                  [k]: streets.find((s) => s.name === name)!.id,
+                });
+                setTool(k === "start" ? "End" : "Start");
+                changeZoom(1);
+              }}
+            />
+          </div>
+        ))}
         <div className={styles.row}>
           {tools.map((t) => (
             <button
@@ -159,6 +276,7 @@ export default function Routes() {
             <button
               onClick={() => {
                 setTrip(sample);
+                changeZoom(1);
                 setTool("Start");
               }}
             >
@@ -179,7 +297,29 @@ export default function Routes() {
                 <strong>
                   {Math.round(result.metres).toLocaleString("en-US")} m
                 </strong>{" "}
-                shortest path
+                shortest path · {minutes(result.metres)}
+                {result.alternative && (
+                  <p className={styles.alt}>
+                    Alternative ·{" "}
+                    {Math.round(result.alternative.metres).toLocaleString(
+                      "en-US",
+                    )}{" "}
+                    m · {minutes(result.alternative.metres)}
+                  </p>
+                )}
+                <label>
+                  Assumed speed{" "}
+                  <select
+                    value={speed}
+                    onChange={(e) => setSpeed(Number(e.target.value))}
+                  >
+                    {[10, 20, 30, 40].map((v) => (
+                      <option key={v} value={v}>
+                        {v} km/h
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <p>Nodes explored · select to replay</p>
                 <div className={styles.row}>
                   {(["visited", "dijkstra"] as const).map((k) => (
@@ -195,7 +335,7 @@ export default function Routes() {
               </>
             ))}
         </div>
-        <p>Blue route · teal search · red closures</p>
+        <p>Blue shortest · purple alternative · teal search · red closures</p>
         <p>
           Small central Pune snapshot. Some roads end at the boundary. No live
           traffic or turn restrictions. For algorithm experiments only.
@@ -204,74 +344,135 @@ export default function Routes() {
           © OpenStreetMap contributors · ODbL
         </a>
       </div>
-      <svg
-        className={styles.map}
-        viewBox="-30 -30 1010 1060"
-        aria-label="Central Pune road network"
-      >
-        {graph.edges.map(([a, b, , name], i) => (
-          <path
-            key={i}
-            d={"M" + line(a) + "L" + line(b)}
-            stroke="#a2b4b8"
-            strokeWidth="5"
-            strokeLinecap="round"
+      <div className={styles.frame}>
+        <div className={styles.controls}>
+          <button
+            aria-label="Zoom in"
+            disabled={zoom >= 4}
+            onClick={() => changeZoom(zoom * 2)}
           >
-            <title>{name}</title>
-          </path>
-        ))}
-        <g pointerEvents="none">
-          {result?.[search].map((id, i, all) => (
-            <circle
-              className={styles.dot}
-              key={search + id + JSON.stringify(trip)}
-              style={{ animationDelay: (i / all.length) * 1.4 + "s" }}
-              cx={xy(id).x}
-              cy={xy(id).y}
-              r="5"
-            />
-          ))}
-          <polyline
-            points={result?.path.map(line).join(" ")}
-            fill="none"
-            stroke="#2459dd"
-            strokeWidth="10"
-            strokeLinejoin="round"
-          />
-          {trip.closed.map((i) => (
-            <path
-              key={i}
-              stroke="#d63535"
-              strokeWidth="13"
-              d={"M" + line(graph.edges[i][0]) + "L" + line(graph.edges[i][1])}
-            />
-          ))}
-          {[trip.start, trip.end].map((id, i) => (
-            <g key={i} transform={"translate(" + line(id) + ")"}>
-              <circle r="22" fill="#10252c" stroke="white" strokeWidth="4" />
-              <text textAnchor="middle" y="9" fontSize="26" fill="white">
-                {i ? "B" : "A"}
-              </text>
+            +
+          </button>
+          <button
+            aria-label="Zoom out"
+            disabled={zoom <= 1}
+            onClick={() => changeZoom(zoom / 2)}
+          >
+            −
+          </button>
+          <button onClick={() => changeZoom(1)}>Fit map</button>
+        </div>
+        <div
+          className={styles.viewport}
+          ref={viewport}
+          tabIndex={0}
+          aria-label="Scroll to pan when zoomed"
+        >
+          <svg
+            style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}
+            className={styles.map}
+            viewBox="-30 -30 1010 1060"
+            aria-label="Central Pune road network"
+          >
+            {graph.edges.map(([a, b, , name], i) => (
+              <path
+                key={i}
+                d={"M" + line(a) + "L" + line(b)}
+                stroke="#fff"
+                strokeWidth={name ? 10 : 6}
+                strokeLinecap="round"
+              >
+                <title>{name}</title>
+              </path>
+            ))}
+            <g pointerEvents="none">
+              {result?.[search].map((id, i, all) => (
+                <circle
+                  className={styles.dot}
+                  key={search + id + JSON.stringify(trip)}
+                  style={{ animationDelay: (i / all.length) * 1.4 + "s" }}
+                  cx={xy(id).x}
+                  cy={xy(id).y}
+                  r="5"
+                />
+              ))}
+              {result?.alternative && (
+                <polyline
+                  points={result.alternative.path.map(line).join(" ")}
+                  fill="none"
+                  stroke="#963bbb"
+                  strokeWidth="9"
+                  strokeLinejoin="round"
+                />
+              )}
+              <polyline
+                points={result?.path.map(line).join(" ")}
+                fill="none"
+                stroke="#2459dd"
+                strokeWidth="10"
+                strokeLinejoin="round"
+              />
+              {trip.closed.map((i) => (
+                <path
+                  key={i}
+                  stroke="#d63535"
+                  strokeWidth="13"
+                  d={
+                    "M" +
+                    line(graph.edges[i][0]) +
+                    "L" +
+                    line(graph.edges[i][1])
+                  }
+                />
+              ))}
+              {labels.map((l) => (
+                <text
+                  key={l.name}
+                  x={l.x}
+                  y={l.y}
+                  textAnchor="middle"
+                  fontSize={18 / zoom}
+                  fill="#26474c"
+                  stroke="white"
+                  strokeWidth={4 / zoom}
+                  paintOrder="stroke"
+                >
+                  {l.name}
+                </text>
+              ))}
+              {[trip.start, trip.end].map((id, i) => (
+                <g key={i} transform={"translate(" + line(id) + ")"}>
+                  <circle
+                    r="22"
+                    fill="#10252c"
+                    stroke="white"
+                    strokeWidth="4"
+                  />
+                  <text textAnchor="middle" y="9" fontSize="26" fill="white">
+                    {i ? "B" : "A"}
+                  </text>
+                </g>
+              ))}
             </g>
-          ))}
-        </g>
-        {graph.edges.map(([a, b, , name], i) => (
-          <path
-            key={i}
-            d={"M" + line(a) + "L" + line(b)}
-            stroke="transparent"
-            strokeWidth="15"
-            onClick={(e) => {
-              const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-                e.currentTarget.getScreenCTM()!.inverse(),
-              );
-              select(i, p.x, p.y);
-            }}
-          >
-            <title>{name || "Road segment"}</title>
-          </path>
-        ))}
-      </svg>
+            {graph.edges.map(([a, b, , name], i) => (
+              <path
+                key={i}
+                d={"M" + line(a) + "L" + line(b)}
+                stroke="transparent"
+                strokeWidth="15"
+                onClick={(e) => {
+                  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+                    e.currentTarget.getScreenCTM()!.inverse(),
+                  );
+                  select(i, p.x, p.y);
+                }}
+              >
+                <title>{name || "Road segment"}</title>
+              </path>
+            ))}
+          </svg>
+        </div>
+      </div>
     </div>
   );
 }

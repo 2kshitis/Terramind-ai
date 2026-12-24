@@ -1,7 +1,7 @@
 .layout {
   display: grid;
-  grid-template-columns: 350px 1fr;
-  background: #edf3f3;
+  grid-template-columns: 350px minmax(0, 1fr);
+  background: #dce7e7;
   min-height: 100dvh;
   align-items: center;
 }
@@ -47,7 +47,7 @@
 }
 .map {
   width: 100%;
-  height: 98dvh;
+  display: block;
   cursor: crosshair;
 }
 .dot {
@@ -72,8 +72,8 @@
     display: flex;
     flex-direction: column;
   }
-  .map {
-    height: auto;
+  .frame {
+    height: 50dvh;
     order: -1;
     max-height: 50dvh;
   }
@@ -86,5 +86,51 @@
   }
   .panel p {
     margin: 7px 0;
+  }
+}
+.frame {
+  width: 100%;
+  position: sticky;
+  top: 0;
+  align-self: start;
+}
+.viewport {
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.controls {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  display: flex;
+  gap: 4px;
+  z-index: 1;
+}
+.controls button {
+  box-shadow: 0 1px 6px #122a351c;
+}
+.lookup input {
+  width: 100%;
+}
+.matches button {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.alt {
+  color: #732894;
+  font-weight: 600;
+}
+.stats select {
+  padding: 4px;
+}
+@media (max-width: 760px) {
+  .frame {
+    position: relative;
+  }
+  .viewport {
+    height: 50dvh;
+    overscroll-behavior: auto;
   }
 }

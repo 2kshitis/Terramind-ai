@@ -4,6 +4,16 @@
 
 ## Central Pune routing pilot
 
+### Codespaces quick start
+
+From the repository root, run `bash scripts/start-routes.sh` with Docker running. Open the printed URL on port 3002 at `/routes`. Keep the terminal running. Ctrl+C stops the two demo containers. This builds a standalone web app and API without touching existing Compose services or requiring npm and Python on the host. Node 22 is also included on the next dev container rebuild.
+
+### Explore routes
+
+Type part of a named road in either search field and select a result. Search uses a representative node on that road, so use the map for precise selection. Zoom in and scroll to explore smaller segments, then use Fit map to return. Purple shows an optional alternative found by doubling the cost of segments on the primary route for one additional A* search. Its displayed distance uses unmodified edge lengths. It can overlap the primary path and is not guaranteed to be the second shortest path. Time estimates assume constant speed without stops or traffic.
+
+### Native setup
+
 Open [Routes](http://localhost:3000/routes) after starting both services. The pilot runs independently of the satellite bundle, PostGIS and paid services.
 
 From the repository root, in a Python virtual environment (tested on Python 3.12):

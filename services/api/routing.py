@@ -31,7 +31,7 @@ for i, (a, b, both, _) in enumerate(graph["edges"]):
         adj[b].append((a, length, i))
 
 
-def search(start, end, closed, astar):
+def search(start, end, closed, astar, penalized=frozenset()):
     queue = [(0, 0, start)]
     best, parent, visited = {start: 0}, {}, []
     while queue:
@@ -53,7 +53,7 @@ def search(start, end, closed, astar):
                 visited=visited,
             )
         for target, length, edge in adj.get(node, ()):
-            candidate = distance + length
+            candidate = distance + length * (2 if edge in penalized else 1)
             if edge in closed or candidate >= best.get(target, float("inf")):
                 continue
             best[target] = candidate
@@ -87,4 +87,15 @@ def route(trip: Trip):
             404, "No path inside this pilot. Reopen roads or change a point."
         )
     baseline = search(trip.start, trip.end, closed, False)
-    return {**result, "dijkstra": baseline["visited"]}
+    # One extra search discourages overlap. Report actual length, never the penalty.
+    primary = set(result["segments"])
+    other = search(trip.start, trip.end, closed, True, primary)
+    alternative = None
+    if other and other["segments"] != result["segments"]:
+        path = other["path"]
+        alternative = {
+            "path": path,
+            "segments": other["segments"],
+            "metres": sum(metres(a, b) for a, b in zip(path, path[1:])),
+        }
+    return {**result, "dijkstra": baseline["visited"], "alternative": alternative}

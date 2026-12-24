@@ -42,3 +42,19 @@ def test_same_point_and_algorithms():
                 search(start, end, closed, True)["metres"]
                 == search(start, end, closed, False)["metres"]
             )
+
+
+def test_alternative_respects_closures_and_real_distance():
+    from routing import metres
+
+    for closed in ([], [467]):
+        result = client.post("/v1/routes", json={**sample, "closed": closed}).json()
+        other = result["alternative"]
+        assert other["segments"] != result["segments"]
+        assert set(closed).isdisjoint(other["segments"])
+        assert other["metres"] >= result["metres"]
+        path = other["path"]
+        assert path[0] == sample["start"] and path[-1] == sample["end"]
+        assert other["metres"] == sum(metres(a, b) for a, b in zip(path, path[1:]))
+    same = {**sample, "end": sample["start"]}
+    assert client.post("/v1/routes", json=same).json()["alternative"] is None
