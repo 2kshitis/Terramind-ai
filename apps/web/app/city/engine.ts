@@ -7,7 +7,9 @@ export type Data = {
 type Arc = { to: number; id: number; length: number };
 export type Step = { turn: string; name: string; length: number };
 export async function decode(payload: string): Promise<Data> {
-  const bytes = Uint8Array.from(atob(payload), (x) => x.charCodeAt(0));
+  const raw = atob(payload);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
   return new Response(
     new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
   ).json();
@@ -36,7 +38,35 @@ export function makeNetwork(
   const roads = new Map<string, number[]>();
   const lines = ["", "", ""],
     slow = ["", ""];
-  const factors: number[] = [];
+  const factors = new Float64Array(edges.length);
+  const delay = new Float64Array(edges.length);
+  // Lower estimated speeds on local streets. Costs stay >= straight-line metres.
+  const localTiles = new Map<number, string[]>();
+  const tileSize = 1500;
+  const tileId = (x: number, y: number) =>
+    Math.floor(y / tileSize) * 100 + Math.floor(x / tileSize);
+  function localLines(
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ) {
+    const paths: string[] = [];
+    for (
+      let y = Math.max(0, top - tileSize);
+      y <= bottom + tileSize;
+      y += tileSize
+    )
+      for (
+        let x = Math.max(0, left - tileSize);
+        x <= right + tileSize;
+        x += tileSize
+      ) {
+        const lines = localTiles.get(tileId(x, y));
+        if (lines) paths.push(lines.join(""));
+      }
+    return paths.join("");
+  }
   const coords = xy.map(([x, y]) => Math.round(x) + "," + Math.round(y));
   edges.forEach(([a, b, both, key, rank], id) => {
     const length = distance(a, b);
@@ -48,13 +78,19 @@ export function makeNetwork(
       roads.get(name)!.push(a, b);
     }
     const line = "M" + coords[a] + "L" + coords[b];
-    lines[rank < 3 ? 0 : rank - 2] += line;
+    delay[id] =
+      rank === 5 ? 30 / 18 : rank === 6 ? 30 / 10 : rank === 7 ? 30 / 22 : 1;
+    if (rank >= 5) {
+      const bucket = tileId(xy[a][0], xy[a][1]);
+      if (!localTiles.has(bucket)) localTiles.set(bucket, []);
+      localTiles.get(bucket)!.push(line);
+    } else lines[rank < 3 ? 0 : rank - 2] += line;
     // Fixed synthetic zones make peak-hour scenarios reproducible.
     const [x, y] = xy[a];
     const zone =
       Math.sin(x / 760) + Math.cos(y / 940) + Math.sin((x + y) / 1350);
     factors[id] = zone > 1.45 ? 3 : zone > 0.6 ? 1.7 : 1;
-    if (factors[id] > 1) slow[factors[id] === 3 ? 1 : 0] += line;
+    if (rank < 5 && factors[id] > 1) slow[factors[id] === 3 ? 1 : 0] += line;
   });
   function nearest(x: number, y: number) {
     let id = 0,
@@ -80,6 +116,7 @@ export function makeNetwork(
     closed?: Set<number>,
     dijkstra = false,
     visited?: number[],
+    shortest = false,
   ) {
     const cost = new Float64Array(points.length).fill(Infinity);
     const prev = new Int32Array(points.length).fill(-1),
@@ -106,7 +143,10 @@ export function makeNetwork(
       for (const { to, id, length } of adj[u]) {
         if (closed?.has(id)) continue;
         const next =
-          g + length * (peak ? factors[id] : 1) * (avoid.has(id) ? 2 : 1);
+          g +
+          length *
+            (shortest ? 1 : delay[id] * (peak ? factors[id] : 1)) *
+            (avoid.has(id) ? 2 : 1);
         if (next >= cost[to]) continue;
         cost[to] = next;
         prev[to] = u;
@@ -140,7 +180,7 @@ export function makeNetwork(
         b = path[i + 1],
         len = distance(a, b);
       metres += len;
-      weighted += len * (peak ? factors[id] : 1);
+      weighted += len * delay[id] * (peak ? factors[id] : 1);
       const name = names[edges[id][3]] || "Unnamed road";
       const angle =
         (Math.atan2(xy[b][1] - xy[a][1], xy[b][0] - xy[a][0]) * 180) / Math.PI;
@@ -174,6 +214,7 @@ export function makeNetwork(
     };
   }
   return {
+    localLines,
     street: (id: number) => names[edges[id][3]],
     width,
     height,

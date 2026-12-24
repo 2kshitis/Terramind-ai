@@ -50,6 +50,43 @@ export default function City({ embedded }: { embedded?: string }) {
     );
   return <Planner net={net} offline={!!embedded} />;
 }
+function LocalStreets({ net, zoom }: { net: Network; zoom: number }) {
+  const layer = useRef<SVGPathElement>(null);
+  useEffect(() => {
+    const path = layer.current!,
+      svg = path.ownerSVGElement!,
+      box = svg.parentElement!;
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const matrix = svg.getScreenCTM()?.inverse();
+        if (!matrix) return;
+        const rect = box.getBoundingClientRect();
+        const a = new DOMPoint(rect.left, rect.top).matrixTransform(matrix);
+        const b = new DOMPoint(rect.right, rect.bottom).matrixTransform(matrix);
+        path.setAttribute("d", net.localLines(a.x, a.y, b.x, b.y));
+      });
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(box);
+    box.addEventListener("scroll", update);
+    update();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      box.removeEventListener("scroll", update);
+    };
+  }, [net, zoom]);
+  return (
+    <path
+      ref={layer}
+      data-local-streets=""
+      stroke="#c2d4d3"
+      strokeWidth={22 / Math.sqrt(zoom)}
+    />
+  );
+}
 function Planner({ net, offline }: { net: Network; offline: boolean }) {
   const { width, height, xy } = net;
   const stops = useMemo(
@@ -75,16 +112,36 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
     [zoom, scale] = useState(1),
     [play, animate] = useState(0);
   const view = useRef<HTMLDivElement>(null);
+  const [shortest, setShortest] = useState(false);
   const [secondary, selectAlternative] = useState(false);
   const primary = useMemo(
-    () => net.route(start.id, end.id, peak),
-    [start, end, net, peak],
+    () =>
+      net.route(
+        start.id,
+        end.id,
+        peak,
+        undefined,
+        undefined,
+        false,
+        undefined,
+        shortest,
+      ),
+    [start, end, net, peak, shortest],
   );
   const detour = useMemo(() => {
     if (!primary?.segments.length) return null;
-    const alt = net.route(start.id, end.id, peak, new Set(primary.segments));
+    const alt = net.route(
+      start.id,
+      end.id,
+      peak,
+      new Set(primary.segments),
+      undefined,
+      false,
+      undefined,
+      shortest,
+    );
     return alt?.d === primary.d ? null : alt;
-  }, [primary, net, start, end, peak]);
+  }, [primary, net, start, end, peak, shortest]);
   const result = secondary && detour ? detour : primary;
   const alternative = secondary && detour ? primary : detour;
   useEffect(() => {
@@ -194,6 +251,7 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
           <button
             onClick={() => {
               selectAlternative(false);
+              setShortest(false);
               A(stops[0]);
               B(stops[2]);
               type("");
@@ -231,6 +289,26 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
             }}
           >
             Simulate rush hour
+          </button>
+        </div>
+        <div className={css.buttons} style={{ marginTop: 6 }}>
+          <button
+            aria-pressed={!shortest}
+            onClick={() => {
+              setShortest(false);
+              animate(0);
+            }}
+          >
+            Fastest estimate
+          </button>
+          <button
+            aria-pressed={shortest}
+            onClick={() => {
+              setShortest(true);
+              animate(0);
+            }}
+          >
+            Shortest distance
           </button>
         </div>
         {peak && (
@@ -284,8 +362,8 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
           <p>No connection on mapped roads. Try a nearby road.</p>
         )}
         <p>
-          Planning demo only. Main roads, approximate turns and a 30 km/h base
-          speed. No live traffic or turn restrictions. GPS stays on this device.
+          Planning demo only. Approximate turns and assumed speeds of 10–30
+          km/h. No live traffic or turn restrictions. GPS stays on this device.
         </p>
         {!offline && (
           <p>
@@ -318,11 +396,16 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
           </button>
           <button onClick={() => changeZoom(1)}>Fit map</button>
         </div>
+        <span className={css.zoomHint}>
+          {zoom === 1
+            ? "Zoom in for local streets"
+            : zoom + "× · Local streets"}
+        </span>
         <div ref={view} className={css.scroll} tabIndex={0}>
           <svg
             viewBox={"0 0 " + width + " " + height}
             style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}
-            aria-label="Pune arterial network"
+            aria-label="Pune road network"
             onClick={(e) => {
               const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
                 e.currentTarget.getScreenCTM()!.inverse(),
@@ -342,6 +425,7 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
             }}
           >
             <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+              {zoom >= 2 && <LocalStreets net={net} zoom={zoom} />}
               {net.lines.map((d, i) => (
                 <path
                   key={i}

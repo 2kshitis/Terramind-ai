@@ -6,13 +6,25 @@
 
 Open `/city` in the web app. This view runs A* in the browser with an embedded road snapshot. It works independently of the API and database. Select a start and end by name or on the map. Use my location requests a single position after a click and snaps it locally. It requires browser permission and a supported secure context. There is no location upload. Choose Simulate rush hour for synthetic delay zones or Play route for a ten-second illustration.
 
-The graph contains 46,687 points, 48,810 segments and 721 distinct nonempty road labels. It covers the rectangle 73.735–73.985 E, 18.425–18.625 N and includes motorway through tertiary classes and links. It excludes local streets. Search picks a representative point on a road. The map labels for neighbourhoods are approximate. Directions follow changes in street names and geometry, without turn restrictions or a live traffic feed. Use for algorithm demonstrations only.
+The graph contains 158,477 points, 170,473 segments and 1,784 distinct nonempty road labels. It covers the rectangle 73.735–73.985 E, 18.425–18.625 N and includes motorway through tertiary classes and links plus residential, living street and unclassified roads. Zoom to 2× or closer to draw nearby local streets. Routing includes them at every zoom level. Paths and service roads remain outside the graph. Search picks a representative point on a road. The map labels for neighbourhoods are approximate. Directions follow changes in street names and geometry, without turn restrictions or a live traffic feed. Use for algorithm demonstrations only.
 
-Times use 30 km/h and deterministic simulated cost multipliers of 1, 1.7 and 3. The dashed alternative penalizes the primary segments during search and reports the original unpenalized time. Distances use a local planar approximation. The central `/routes` view remains available for individual road closures and algorithm comparison.
+Fastest estimate minimizes travel time using assumed speeds of 30 km/h for major roads, 18 for residential roads, 10 for living streets and 22 for unclassified roads. Rush hour applies deterministic synthetic multipliers of 1, 1.7 and 3 to travel times. Orange and red overlays show delays on major roads. Shortest distance minimizes length regardless of traffic while still displaying the estimated time. The dashed alternative penalizes the primary segments during search and reports the original unpenalized time. Distances use a local planar approximation. The central `/routes` view remains available for individual road closures and algorithm comparison.
 
 Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [Geofabrik Western Zone](https://download.geofabrik.de/asia/india/western-zone/), OSM timestamp 2026-12-23T21:21:27Z. The derived database in apps/web/public/pune-city.txt is distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Decode base64 then gunzip for JSON. Coordinates use integer microdegrees, longitude first. Each edge lists source index, target index, bidirectionality, name index and road class index.
 
 To refresh, download the Western Zone PBF, install osmium in Python and run `python scripts/build_city.py western-zone-latest.osm.pbf apps/web/public/pune-city.txt`. To validate, install networkx and run `python scripts/check_city.py` from the root with Node 22.18+ and Python. Recheck sample indices after regenerating data.
+
+### Reproducible city benchmark
+
+Run `node --experimental-strip-types scripts/benchmark_city.mjs` from the repository root. With Node 24.24.0 in the development environment, the graph took 677 ms to decode and index. Each mode used the same 100 seeded pairs after five warmups. The times include the five disconnected queries. They cover one primary search and directions per query, excluding alternative calculation, rendering and network transfer.
+
+| Mode | Connected pairs | Median | 95th percentile |
+| --- | ---: | ---: | ---: |
+| Fastest estimate | 95/100 | 11.1 ms | 40.5 ms |
+| Simulated rush hour | 95/100 | 18.0 ms | 59.5 ms |
+| Shortest distance | 95/100 | 9.6 ms | 30.9 ms |
+
+The separate correctness check compares 102 queries with NetworkX using identical edges and weights. This tests search results, without validating street access rules or real journey times.
 
 ## Central Pune routing pilot
 

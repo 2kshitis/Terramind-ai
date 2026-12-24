@@ -1,4 +1,4 @@
-"""Build Pune arterial graph from Geofabrik western-zone-latest.osm.pbf (pyosmium)."""
+"""Build Pune road graph from Geofabrik western-zone-latest.osm.pbf (pyosmium)."""
 
 import base64
 import gzip
@@ -14,7 +14,16 @@ locations = {}
 names = {"": 0}
 points = {}
 edges = []
-classes = ["motorway", "trunk", "primary", "secondary", "tertiary"]
+classes = [
+    "motorway",
+    "trunk",
+    "primary",
+    "secondary",
+    "tertiary",
+    "residential",
+    "living_street",
+    "unclassified",
+]
 for node in osmium.FileProcessor(sys.argv[1], osmium.osm.NODE):
     x = node.location.lon
     if west <= x <= east and south <= node.location.lat <= north:
@@ -26,9 +35,22 @@ ways = osmium.FileProcessor(sys.argv[1], osmium.osm.WAY).with_filter(
 )
 for way in ways:
     tags = way.tags
-    if tags.get("area") == "yes" or any(
-        tags.get(k) in ("private", "no", "customers", "destination")
-        for k in ("access", "vehicle", "motor_vehicle", "motorcar")
+    if (
+        tags.get("area") == "yes"
+        or tags.get("construction")
+        or any(
+            tags.get(k)
+            in (
+                "private",
+                "no",
+                "customers",
+                "destination",
+                "delivery",
+                "agricultural",
+                "forestry",
+            )
+            for k in ("access", "vehicle", "motor_vehicle", "motorcar")
+        )
     ):
         continue
     kind = tags["highway"]

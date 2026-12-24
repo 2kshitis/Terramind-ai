@@ -184,3 +184,15 @@
     font-size: 16px;
   }
 }
+.zoomHint {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  pointer-events: none;
+  background: #fff;
+  color: #20454b;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 12px;
+  box-shadow: 0 1px 5px #19374214;
+}
