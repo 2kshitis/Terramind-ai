@@ -14,6 +14,8 @@ def check():
         if both:
             roads.add_edge(b, a, key=i, weight=metres(a, b))
     nodes = sorted(roads)
+    largest = max(nx.strongly_connected_components(roads), key=len)
+    print(f"Mutually reachable core: {len(largest)}/{len(nodes)} nodes")
     reached = 0
     for trial in range(1000):
         a, b = rng.sample(nodes, 2)

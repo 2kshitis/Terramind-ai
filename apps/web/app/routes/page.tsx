@@ -71,6 +71,7 @@ function StreetSearch({
 }
 export default function Routes() {
   const [graph, setGraph] = useState<Graph>();
+  const [showBase, setShowBase] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [speed, setSpeed] = useState(20);
   const viewport = useRef<HTMLDivElement>(null);
@@ -337,8 +338,9 @@ export default function Routes() {
         </div>
         <p>Blue shortest · purple alternative · teal search · red closures</p>
         <p>
-          Small central Pune snapshot. Some roads end at the boundary. No live
-          traffic or turn restrictions. For algorithm experiments only.
+          Central Pune · {streets.length} named roads. Some roads end at the
+          boundary. No live traffic or turn restrictions. For algorithm
+          experiments only.
         </p>
         <a href="https://www.openstreetmap.org/copyright">
           © OpenStreetMap contributors · ODbL
@@ -348,7 +350,7 @@ export default function Routes() {
         <div className={styles.controls}>
           <button
             aria-label="Zoom in"
-            disabled={zoom >= 4}
+            disabled={zoom >= 8}
             onClick={() => changeZoom(zoom * 2)}
           >
             +
@@ -361,6 +363,12 @@ export default function Routes() {
             −
           </button>
           <button onClick={() => changeZoom(1)}>Fit map</button>
+          <button
+            aria-pressed={showBase}
+            onClick={() => setShowBase(!showBase)}
+          >
+            Basemap
+          </button>
         </div>
         <div
           className={styles.viewport}
@@ -374,12 +382,20 @@ export default function Routes() {
             viewBox="-30 -30 1010 1060"
             aria-label="Central Pune road network"
           >
+            {showBase && (
+              <image
+                href="/pune-base.svg"
+                width="950"
+                height="1000"
+                pointerEvents="none"
+              />
+            )}
             {graph.edges.map(([a, b, , name], i) => (
               <path
                 key={i}
                 d={"M" + line(a) + "L" + line(b)}
                 stroke="#fff"
-                strokeWidth={name ? 10 : 6}
+                strokeWidth={name ? 5 : 3}
                 strokeLinecap="round"
               >
                 <title>{name}</title>
@@ -393,7 +409,7 @@ export default function Routes() {
                   style={{ animationDelay: (i / all.length) * 1.4 + "s" }}
                   cx={xy(id).x}
                   cy={xy(id).y}
-                  r="5"
+                  r="3"
                 />
               ))}
               {result?.alternative && (
@@ -401,7 +417,7 @@ export default function Routes() {
                   points={result.alternative.path.map(line).join(" ")}
                   fill="none"
                   stroke="#963bbb"
-                  strokeWidth="9"
+                  strokeWidth={7 / Math.sqrt(zoom)}
                   strokeLinejoin="round"
                 />
               )}
@@ -409,14 +425,14 @@ export default function Routes() {
                 points={result?.path.map(line).join(" ")}
                 fill="none"
                 stroke="#2459dd"
-                strokeWidth="10"
+                strokeWidth={7 / Math.sqrt(zoom)}
                 strokeLinejoin="round"
               />
               {trip.closed.map((i) => (
                 <path
                   key={i}
                   stroke="#d63535"
-                  strokeWidth="13"
+                  strokeWidth={10 / Math.sqrt(zoom)}
                   d={
                     "M" +
                     line(graph.edges[i][0]) +
@@ -441,7 +457,16 @@ export default function Routes() {
                 </text>
               ))}
               {[trip.start, trip.end].map((id, i) => (
-                <g key={i} transform={"translate(" + line(id) + ")"}>
+                <g
+                  key={i}
+                  transform={
+                    "translate(" +
+                    line(id) +
+                    ") scale(" +
+                    1 / Math.sqrt(zoom) +
+                    ")"
+                  }
+                >
                   <circle
                     r="22"
                     fill="#10252c"
@@ -459,7 +484,7 @@ export default function Routes() {
                 key={i}
                 d={"M" + line(a) + "L" + line(b)}
                 stroke="transparent"
-                strokeWidth="15"
+                strokeWidth={10 / Math.sqrt(zoom)}
                 onClick={(e) => {
                   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
                     e.currentTarget.getScreenCTM()!.inverse(),
