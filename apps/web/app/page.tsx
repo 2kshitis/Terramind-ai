@@ -395,6 +395,7 @@ export default function Home() {
           <span className="logo">◈</span> TerraMind <em>AI</em>
         </strong>
         <span className="brand">EARTH OBSERVATION</span>
+        <a href="/routes" style={{color:"#80e3be"}}>Routes ↗</a>
         <span className="status">{atlas?.hosted ? "Published atlas" : db}</span>
       </header>
       <div className="workspace">

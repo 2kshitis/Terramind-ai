@@ -2,6 +2,34 @@
 
 [Open the Pune dashboard](https://terramind-pune.vercel.app) · [FastAPI docs](https://terramind-pune-api.vercel.app/docs)
 
+## Central Pune routing pilot
+
+Open [Routes](http://localhost:3000/routes) after starting both services. The pilot runs independently of the satellite bundle, PostGIS and paid services.
+
+From the repository root, in a Python virtual environment (tested on Python 3.12):
+
+```sh
+cd services/api
+python -m pip install -r requirements-core.txt
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal from the repository root:
+
+```sh
+cd apps/web
+npm ci
+npm run dev
+```
+
+Select Start or End and tap a road to use its nearer endpoint. Choose Close road and tap a segment to block both directions for this request. Tap it again to reopen. Reset restores the sample. Switch between A* and Dijkstra to see the order in which each algorithm settled nodes. The line shows the A* shortest path by distance. The demo uses an SVG plot of the road graph. No base map or live traffic service is required.
+
+- GET `/v1/routes/graph` returns longitude/latitude pairs keyed by node ID. Segments are indexed from zero, each storing origin, destination, bidirectional flag and road name.
+- POST `/v1/routes` accepts e.g. `{"start":"2870389530","end":"769093226","closed":[467]}`. Unknown IDs return 422, disconnected pairs return 404. Segment indices apply only to this snapshot.
+- In services/api, install pytest and networkx for verification. Run `python -m pytest -q` then `python check_routes.py`. The latter checks 1,000 seeded pairs with zero to four closures against NetworkX using the same edge lengths. It checks search correctness, not map accuracy.
+- The snapshot covers roughly one square kilometre. It excludes minor access roads, paths and ways outside the rectangle. Some endpoints cannot connect within the pilot. The importer handles basic one-way tags and access filters, omits turn restrictions and does not model all driving rules. For experiments only.
+- Road database © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [Source XML](https://api.openstreetmap.org/api/0.6/map?bbox=73.852,18.514,73.862,18.524). Download as pune.osm and run `python scripts/import_roads.py pune.osm services/api/pune-roads.json` from the repository root. A fresh download can change IDs, connectivity and test results. Update the sample and fixtures when refreshing.
+
 ## December 2026 update
 
 The published dashboard includes Sentinel-2 L2A RGB and NDVI for December 19 and 21, 2026. The earlier date is selected first because 95.0% of the pilot passed the optical mask, compared with 18.4% on December 21. RGB includes clouds. Only cells with Sentinel scene classification 4, 5 or 6 and valid red/NIR reflectance contribute to NDVI. Avoid interpreting changes between differently masked dates as land conversion. These scenes have no thermal measurements or new land-cover predictions. Select January or February 2021 to access the original model, heat and change layers.

@@ -10,6 +10,8 @@ app.include_router(router)
 from advanced import router as advanced_router
 from advanced import atlas, LAYERS
 app.include_router(advanced_router)
+from routing import router as routing_router
+app.include_router(routing_router)
 BBOX = [73.7, 18.4, 74.0, 18.7]
 
 def connect():

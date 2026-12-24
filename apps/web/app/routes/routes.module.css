@@ -1,0 +1,90 @@
+.layout {
+  display: grid;
+  grid-template-columns: 350px 1fr;
+  background: #edf3f3;
+  min-height: 100dvh;
+  align-items: center;
+}
+.panel,
+.loading {
+  padding: 28px;
+  background: white;
+}
+.panel {
+  align-self: stretch;
+  box-shadow: 0 0 20px #16363813;
+}
+.panel a,
+.loading a {
+  color: #11695e;
+}
+.panel h1 {
+  font-size: 32px;
+  margin: 22px 0 0;
+}
+.panel b {
+  color: #2459dd;
+}
+.row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.row button {
+  padding: 9px;
+  width: auto;
+  font-size: 13px;
+}
+.stats {
+  background: #e5f4ed;
+  padding: 16px;
+  border-radius: 14px;
+  margin-top: 20px;
+}
+.stats strong {
+  display: block;
+  font-size: 28px;
+}
+.map {
+  width: 100%;
+  height: 98dvh;
+  cursor: crosshair;
+}
+.dot {
+  fill: #129584;
+  animation: appear 0.12s backwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  .layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .map {
+    height: auto;
+    order: -1;
+    max-height: 50dvh;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .panel h1 {
+    margin: 4px 0;
+    font-size: 22px;
+  }
+  .panel p {
+    margin: 7px 0;
+  }
+}
