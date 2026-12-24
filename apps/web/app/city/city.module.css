@@ -1,0 +1,186 @@
+.city,
+.loading {
+  background: #edf5f4;
+  color: #193742;
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  min-height: 100dvh;
+}
+.city {
+  display: grid;
+  grid-template-columns: 365px minmax(0, 1fr);
+}
+.sidebar,
+.loading {
+  padding: 24px;
+  background: white;
+}
+.brand {
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 1px;
+  color: #086958;
+}
+.sidebar h1 {
+  font-size: 32px;
+  letter-spacing: -1px;
+  margin: 6px 0 15px;
+}
+.sidebar p {
+  font-size: 13px;
+  color: #486168;
+  margin: 12px 0;
+}
+.sidebar a {
+  color: #126459;
+  font-size: 12px;
+}
+.city button,
+.city input {
+  background: white;
+  color: #193742;
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid #c0d3d6;
+  border-radius: 10px;
+  padding: 10px;
+  cursor: pointer;
+}
+.city button:hover {
+  background: #eef6f5;
+}
+.city button:disabled {
+  opacity: 0.5;
+}
+.city button[aria-pressed="true"] {
+  background: #0c6258;
+  color: white;
+}
+.stops {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  gap: 5px;
+}
+.stops button {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stops button:last-child {
+  grid-column: 2;
+  grid-row: 1/3;
+  font-size: 23px;
+  text-align: center;
+}
+.stops b {
+  margin-right: 10px;
+}
+.search {
+  position: relative;
+  margin: 10px 0;
+}
+.search input {
+  width: 100%;
+  cursor: text;
+  font-weight: 400;
+}
+.search div {
+  position: absolute;
+  width: 100%;
+  z-index: 3;
+  background: white;
+  box-shadow: 0 10px 40px #13292c2b;
+}
+.search button {
+  display: block;
+  text-align: left;
+  width: 100%;
+}
+.buttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.buttons button {
+  font-size: 13px;
+  flex: auto;
+}
+.card {
+  padding: 15px 18px;
+  border-radius: 15px;
+  margin: 14px 0;
+  background: #e4efff;
+  color: #154394;
+}
+.card strong {
+  font-size: 27px;
+}
+.card button {
+  background: #195cdf;
+  color: white;
+  padding: 8px 14px;
+  margin-top: 5px;
+}
+.card button:hover {
+  background: #1249ba;
+}
+.sidebar summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.sidebar li {
+  padding: 6px 0;
+  border-bottom: 1px solid #dee7e6;
+}
+.map {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+}
+.scroll {
+  overflow: auto;
+  width: 100%;
+  height: 100%;
+}
+.scroll svg {
+  display: block;
+  cursor: crosshair;
+}
+.controls {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  gap: 4px;
+  z-index: 1;
+}
+.controls button {
+  min-width: 40px;
+}
+@media (max-width: 760px) {
+  .city {
+    display: flex;
+    flex-direction: column;
+  }
+  .map {
+    order: -1;
+    height: 45dvh;
+    position: relative;
+  }
+  .sidebar {
+    padding: 16px;
+  }
+  .sidebar h1 {
+    font-size: 24px;
+    margin-bottom: 8px;
+  }
+  .controls {
+    top: 4px;
+    right: 4px;
+  }
+  .city input {
+    font-size: 16px;
+  }
+}

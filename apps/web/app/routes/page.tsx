@@ -223,7 +223,8 @@ export default function Routes() {
   return (
     <div className={styles.layout}>
       <div className={styles.panel}>
-        <a href="/">← TerraMind atlas</a>
+        <a href="/">← TerraMind atlas</a> ·{" "}
+        <a href="/city">Pune city routes →</a>
         <h1>Pune routes</h1>
         <small>CENTRAL PUNE · DISTANCE PILOT</small>
         {(["start", "end"] as const).map((k) => (

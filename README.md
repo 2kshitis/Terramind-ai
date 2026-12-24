@@ -2,6 +2,18 @@
 
 [Open the Pune dashboard](https://terramind-pune.vercel.app) · [FastAPI docs](https://terramind-pune-api.vercel.app/docs)
 
+## Pune city routes
+
+Open `/city` in the web app. This view runs A* in the browser with an embedded road snapshot. It works independently of the API and database. Select a start and end by name or on the map. Use my location requests a single position after a click and snaps it locally. It requires browser permission and a supported secure context. There is no location upload. Choose Simulate rush hour for synthetic delay zones or Play route for a ten-second illustration.
+
+The graph contains 46,687 points, 48,810 segments and 721 distinct nonempty road labels. It covers the rectangle 73.735–73.985 E, 18.425–18.625 N and includes motorway through tertiary classes and links. It excludes local streets. Search picks a representative point on a road. The map labels for neighbourhoods are approximate. Directions follow changes in street names and geometry, without turn restrictions or a live traffic feed. Use for algorithm demonstrations only.
+
+Times use 30 km/h and deterministic simulated cost multipliers of 1, 1.7 and 3. The dashed alternative penalizes the primary segments during search and reports the original unpenalized time. Distances use a local planar approximation. The central `/routes` view remains available for individual road closures and algorithm comparison.
+
+Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [Geofabrik Western Zone](https://download.geofabrik.de/asia/india/western-zone/), OSM timestamp 2026-12-23T21:21:27Z. The derived database in apps/web/public/pune-city.txt is distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Decode base64 then gunzip for JSON. Coordinates use integer microdegrees, longitude first. Each edge lists source index, target index, bidirectionality, name index and road class index.
+
+To refresh, download the Western Zone PBF, install osmium in Python and run `python scripts/build_city.py western-zone-latest.osm.pbf apps/web/public/pune-city.txt`. To validate, install networkx and run `python scripts/check_city.py` from the root with Node 22.18+ and Python. Recheck sample indices after regenerating data.
+
 ## Central Pune routing pilot
 
 ### Codespaces quick start
