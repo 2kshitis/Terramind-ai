@@ -9,3 +9,4 @@ data/raw/
 data/*
 !data/.gitkeep
 .wheelhouse/
+/apps/web/public/pilot-graph.json

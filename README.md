@@ -128,3 +128,11 @@ Next.js proxies same-origin requests to FastAPI. PostGIS supplies the pilot poly
 Optional local AI uses Ollama. Run `ollama pull qwen2.5:0.5b` on the host. Set OLLAMA_MODEL=qwen2.5:0.5b and OLLAMA_URL=http://host.docker.internal:11434 in .env if that endpoint is reachable from Docker Desktop. Restart the API with `docker compose up -d api`. Keep Ollama private. Generated answers may be wrong. Check the dated observations.
 
 Compose enables CSV training by default. Set INSTALL_ML=0 for a smaller API image when package downloads are blocked. The precomputed atlas still works. For tests install services/api/requirements.txt and run `python -m unittest discover -s tests -v` from services/api. From apps/web run `npm install`, `npm run typecheck` and `npm run build`. The atlas builder runs separately from the API. This setup targets private local use and does not include authentication, public hosting or live flood forecasting.
+
+## Web preview
+
+The city view lets you select the primary or alternative route for playback and directions. For the central pilot, Vercel runs the TypeScript engine inside the Next.js route handler with spherical distances and the same graph as FastAPI. Local development still proxies to FastAPI by default.
+
+When uploading only apps/web, first run `node prepare-pilot.mjs` inside that folder from a full checkout. Include the resulting public/pilot-graph.json in the deployment files. It is generated from services/api/pune-roads.json and is ignored by Git. On Vercel, the build checks that the staged file exists. Deploying this web preview does not alter the Python service.
+
+To reproduce the parity test, run FastAPI on port 8000 and start the web app with `BUNDLED_ROUTES=1 npm run dev` on port 3000. From the repository root run `python scripts/check_preview.py` with httpx installed. It compares graph data, reachability and shortest distances for 100 seeded requests and checks four invalid closures.

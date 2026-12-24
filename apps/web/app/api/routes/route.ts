@@ -5,6 +5,10 @@ async function proxy(request: Request) {
     const post = request.method === "POST";
     const body = post ? await request.text() : undefined;
     if (body && body.length > 4096) return new Response(null, { status: 413 });
+    if (process.env.VERCEL || process.env.BUNDLED_ROUTES === "1") {
+      const { localRoute } = await import("./local");
+      return localRoute(body);
+    }
     const res = await fetch(base + (post ? "" : "/graph"), {
       method: request.method,
       body,

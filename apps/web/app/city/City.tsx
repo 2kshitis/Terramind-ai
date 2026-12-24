@@ -75,15 +75,21 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
     [zoom, scale] = useState(1),
     [play, animate] = useState(0);
   const view = useRef<HTMLDivElement>(null);
-  const result = useMemo(
+  const [secondary, selectAlternative] = useState(false);
+  const primary = useMemo(
     () => net.route(start.id, end.id, peak),
     [start, end, net, peak],
   );
-  const alternative = useMemo(() => {
-    if (!result?.segments.length) return null;
-    const alt = net.route(start.id, end.id, peak, new Set(result.segments));
-    return alt?.d === result.d ? null : alt;
-  }, [result, net, start, end, peak]);
+  const detour = useMemo(() => {
+    if (!primary?.segments.length) return null;
+    const alt = net.route(start.id, end.id, peak, new Set(primary.segments));
+    return alt?.d === primary.d ? null : alt;
+  }, [primary, net, start, end, peak]);
+  const result = secondary && detour ? detour : primary;
+  const alternative = secondary && detour ? primary : detour;
+  useEffect(() => {
+    selectAlternative(false);
+  }, [primary]);
   function setStop(stop: typeof start, side = which) {
     if (!side) {
       A(stop);
@@ -187,6 +193,7 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
           <button onClick={locate}>Use my location</button>
           <button
             onClick={() => {
+              selectAlternative(false);
               A(stops[0]);
               B(stops[2]);
               type("");
@@ -238,9 +245,21 @@ function Planner({ net, offline }: { net: Network; offline: boolean }) {
               </div>
               {alternative && (
                 <p>
-                  Dashed alternative · {Math.ceil(alternative.minutes)} min ·{" "}
+                  {secondary ? "Dashed primary" : "Dashed alternative"} ·{" "}
+                  {Math.ceil(alternative.minutes)} min ·{" "}
                   {distance(alternative.metres)}
                 </p>
+              )}
+              {alternative && (
+                <button
+                  style={{ marginRight: 6 }}
+                  onClick={() => {
+                    selectAlternative(!secondary);
+                    animate(0);
+                  }}
+                >
+                  {secondary ? "Use primary" : "Use alternative"}
+                </button>
               )}
               <button
                 disabled={!result.segments.length}

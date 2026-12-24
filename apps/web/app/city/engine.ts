@@ -12,7 +12,10 @@ export async function decode(payload: string): Promise<Data> {
     new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
   ).json();
 }
-export function makeNetwork(data: Data) {
+export function makeNetwork(
+  data: Data,
+  metric?: (a: number, b: number) => number,
+) {
   const {
     edges,
     points,
@@ -25,8 +28,10 @@ export function makeNetwork(data: Data) {
   ]);
   const width = (e - w) * 105500,
     height = (n - s) * 111200;
-  const distance = (a: number, b: number) =>
-    Math.hypot(xy[a][0] - xy[b][0], xy[a][1] - xy[b][1]);
+  const distance =
+    metric ??
+    ((a: number, b: number) =>
+      Math.hypot(xy[a][0] - xy[b][0], xy[a][1] - xy[b][1]));
   const adj: Arc[][] = points.map(() => []);
   const roads = new Map<string, number[]>();
   const lines = ["", "", ""],
@@ -72,6 +77,9 @@ export function makeNetwork(data: Data) {
     end: number,
     peak: boolean,
     avoid = new Set<number>(),
+    closed?: Set<number>,
+    dijkstra = false,
+    visited?: number[],
   ) {
     const cost = new Float64Array(points.length).fill(Infinity);
     const prev = new Int32Array(points.length).fill(-1),
@@ -93,15 +101,17 @@ export function makeNetwork(data: Data) {
         heap[j] = last;
       }
       if (g !== cost[u]) continue;
+      visited?.push(u);
       if (u === end) break;
       for (const { to, id, length } of adj[u]) {
+        if (closed?.has(id)) continue;
         const next =
           g + length * (peak ? factors[id] : 1) * (avoid.has(id) ? 2 : 1);
         if (next >= cost[to]) continue;
         cost[to] = next;
         prev[to] = u;
         via[to] = id;
-        const f = next + distance(to, end);
+        const f = next + (dijkstra ? 0 : distance(to, end));
         let j = heap.length;
         while (j > 0) {
           const p = (j - 1) >> 1;
@@ -156,6 +166,7 @@ export function makeNetwork(data: Data) {
     });
     return {
       d: "M" + path.map((i) => coords[i]).join("L"),
+      path,
       segments,
       metres,
       minutes: (weighted * 0.06) / 30,
