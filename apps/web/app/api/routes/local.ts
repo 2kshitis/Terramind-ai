@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { makeNetwork, type Data } from "../../city/engine";
 
 type Graph = {
@@ -8,9 +6,10 @@ type Graph = {
   edges: [string, string, boolean, string][];
 };
 function prepare() {
-  const graph: Graph = JSON.parse(
-    readFileSync(join(process.cwd(), "public", "pilot-graph.json"), "utf8"),
-  );
+  // A static dependency travels with the serverless function, even when
+  // the deployment serves public assets separately from its filesystem.
+  const graph: Graph = require("../../../public/pilot-graph.json");
+  if (!graph.points) throw Error("Missing pilot graph");
   const ids = Object.keys(graph.points);
   const index = new Map(ids.map((id, i) => [id, i]));
   const points = Object.values(graph.points);
